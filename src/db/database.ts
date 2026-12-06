@@ -44,7 +44,7 @@ function installSyncOutboxTriggers() {
   `);
 
   Object.entries(SYNCABLE_COLUMNS).forEach(([table, columns]) => {
-    const idColumn = table === 'app_meta' ? 'key' : 'id';
+    const idColumn = table === 'app_meta' ? 'key' : table === 'makan_days' ? 'tanggal' : 'id';
     const newJson = columns.map((column) => `'${column}', NEW."${column}"`).join(',');
     const oldJson = columns.map((column) => `'${column}', OLD."${column}"`).join(',');
     (['INSERT','UPDATE','DELETE'] as const).forEach((operation) => {
