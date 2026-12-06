@@ -78,7 +78,7 @@ export interface AllocationResult {
   cycles: Array<{ no: number; trxIds: Array<number | string>; hasTU: boolean; tuMetode: string }>;
 }
 
-const numeric = (value: unknown) => Number(value) || 0;
+const numeric = (value: unknown) => Number(String(value ?? '').replace(/^[PD]/, '')) || 0;
 const keyId = (value: unknown) => String(value);
 const dateSort = (a: string, b: string) => (a || '').localeCompare(b || '');
 
