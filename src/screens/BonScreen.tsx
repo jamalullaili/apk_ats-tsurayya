@@ -68,7 +68,7 @@ export function BonScreen(){
     setMethod(history.method);
     setIntent(history.intent);
     setDiscount(history.discount);
-    setSelectedIds(history.targetIds);
+    setSelectedIds(history.targetIds.length?history.targetIds:(history.intent==='Lunas'?bills.map((bill)=>bill.id):[]));
   };
   const removeHistory=(person:PersonSummary,history:PersonPaymentHistoryItem)=>{
     Alert.alert('Hapus pembayaran?',\`Riwayat pembayaran \${money(history.amount)} akan dihapus dan alokasi dihitung ulang.\`,[
