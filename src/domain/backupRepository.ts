@@ -3,7 +3,8 @@ import type { SQLiteBindValue } from 'expo-sqlite';
 
 export const BACKUP_TABLES = [
   'pengirim','barang','transaksi','diluar','pembayaran',
-  'pembayaran_pengirim','uang_makan','app_meta',
+  'pembayaran_pengirim','uang_makan','anak_buah','makan_days',
+  'absen_makan','bayar_makan','app_meta',
 ] as const;
 
 type BackupTable = typeof BACKUP_TABLES[number];
