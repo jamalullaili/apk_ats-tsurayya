@@ -87,6 +87,14 @@ export async function initDatabase() {
   ensureColumn('pembayaran', 'grup_id', 'TEXT');
 }
 
+/** One chronological ID space for Pengecer and Diluar, like the web app's uid(). */
+export function nextGlobalTransactionId(): number {
+  const row = db.getFirstSync<{ maxId: number | null }>(
+    'SELECT MAX(id) AS maxId FROM (SELECT id FROM transaksi UNION ALL SELECT id FROM diluar)',
+  );
+  return Math.max(Date.now(), (Number(row?.maxId) || 0) + 1);
+}
+
 export const todayISO = () => {
   const date = new Date();
   return [
