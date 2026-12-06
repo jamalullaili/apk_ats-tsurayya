@@ -13,7 +13,7 @@ export function supplierAllocation(name:string){
  const goods=db.getAllSync<Goods>('SELECT * FROM barang WHERE LOWER(TRIM(pengirim))=? ORDER BY tanggal,id',[key]);
  const map=new Map<string,{id:string;hari:string;total:number;barang:string}>();
  goods.forEach(g=>{const ps=arr(g.pieces_json);const total=ps.length?ps.reduce((s:number,p:any)=>s+(Number(p.qty)||0)*(Number(p.modal)||0),0):(Number(g.qty)||0)*(Number(g.modal)||0);const u=map.get(g.tanggal)||{id:g.tanggal,hari:g.tanggal,total:0,barang:''};u.total+=total;u.barang+=(u.barang?', ':'')+g.nama;map.set(g.tanggal,u);});
- const transactions:AllocationTransaction[]=[...map.values()].filter(x=>x.total>0).map(x=>({...x,side:'P'}));
+ const transactions:AllocationTransaction[]=[...map.values()].filter(x=>x.total>0).map(x=>({...x,side:'P' as const}));
  const payRows=db.getAllSync<Pay>('SELECT * FROM pembayaran_pengirim WHERE LOWER(TRIM(supplier))=? ORDER BY tanggal,id',[key]);
  const payments:AllocationPayment[]=payRows.map(p=>({id:p.id,nama:p.supplier,kind:'P',tgl:p.tanggal,jumlah:Number(p.jumlah)||0,metode:p.metode||'Cash',niat:p.niat||'TU',jenis:p.niat||'TU',potongan:!!p.potongan,targetIds:arr(p.target_ids_json),selectedScope:p.niat==='Lunas'}));
  return {...allocatePerson(transactions,payments),goods,payRows};
