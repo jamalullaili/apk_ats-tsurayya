@@ -8,17 +8,23 @@ import {recalculatePerson} from '../domain/paymentRepository';
 import {Page,Card,Field,Action} from '../components/UI';
 import {colors} from '../theme';
 
-type ReceiptRow={date:string;description:string;qty:string;price:number;total:number};
+type DirectRow={description:string;qty:string;price:string};
+type BillRow={date:string;description:string;qty:string;price:number;total:number};
+type FooterRow={label:string;value:string;red?:boolean;small?:boolean;bold?:boolean};
 type PersonOption={nama:string};
-const fmtDate=(value:string)=>{if(!value)return '-';const p=value.split('-');return p.length===3?[p[2],p[1],p[0]].join('/'):value;};
-const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
+type PRow={id:number;tanggal:string;barang:string;qty:number;harga:number;total:number};
+type DRow={id:number;tanggal:string;items_json:string;mode:string;nominal:number;total:number};
+const BUSINESS={name:'ATS-TSURAYYA',tagline:'Supplier dan Distributor Hasil Bumi',block:'BLOK H NO.54',address1:'Pasar Induk Sayur Mayur Kramat Jati',address2:'Jakarta Timur',phone:'081285633799',bank:'(BCA) 6825012501 • Rud Bati Kamaruddin',contacts:['081217931081','089525786091','087810254999']};
+const dateText=(value:string)=>{if(!value)return '';const p=value.split('-');return p.length===3?[p[2],p[1],p[0]].join('/'):value;};
+const numberText=(value:number)=>Number(value||0).toLocaleString('id-ID',{maximumFractionDigits:3});
 const rp=(value:number)=>'Rp '+Math.round(value||0).toLocaleString('id-ID');
+const parseItems=(raw:string):Array<{nama?:string;berat?:number;harga?:number}>=>{try{const v=JSON.parse(raw||'[]');return Array.isArray(v)?v:[];}catch{return [];}};
+const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
 
 export function CetakScreen(){
  const [refresh,setRefresh]=useState(0),[name,setName]=useState(''),[showSuggestions,setShowSuggestions]=useState(false);
  const [directOpen,setDirectOpen]=useState(false),[directName,setDirectName]=useState(''),[directDate,setDirectDate]=useState(todayISO());
- const [directRows,setDirectRows]=useState([{description:'',qty:'',price:''}]);
- const [busy,setBusy]=useState(false);
+ const [directRows,setDirectRows]=useState<DirectRow[]>([{description:'',qty:'',price:''}]),[busy,setBusy]=useState(false);
  useFocusEffect(useCallback(()=>{setRefresh(v=>v+1);},[]));
  const people=db.getAllSync<PersonOption>(`SELECT DISTINCT nama FROM (
    SELECT TRIM(pengecer) nama FROM transaksi WHERE pengecer IS NOT NULL AND TRIM(pengecer)<>''
@@ -26,107 +32,121 @@ export function CetakScreen(){
    UNION SELECT TRIM(nama) nama FROM diluar WHERE nama IS NOT NULL AND TRIM(nama)<>''
  ) ORDER BY nama COLLATE NOCASE`);
  const suggestions=people.filter(p=>p.nama.toLowerCase().includes(name.trim().toLowerCase())).slice(0,8);
- const result=useMemo(()=>name.trim()?recalculatePerson(name.trim()):null,[name,refresh]);
- const openRows:ReceiptRow[]=result?.transactions.filter(t=>!t.lunas).map(t=>({
-   date:t.hari,description:t.barang|| (t.side==='D'?'Diluar':'-'),qty:'',price:0,total:Number(t.total)||0
- }))||[];
- const total=openRows.reduce((s,r)=>s+r.total,0);
- const paid=result?.transactions.filter(t=>!t.lunas).reduce((s,t)=>s+Number(t.alloc||0),0)||0;
- const discount=result?.transactions.filter(t=>!t.lunas).reduce((s,t)=>s+Number(t.potongan||0),0)||0;
- const remaining=Math.max(0,total-paid-discount);
- const openIds=new Set((result?.transactions||[]).filter(t=>!t.lunas).map(t=>String(t.id)));
- const historyRows=(result?.payments||[]).filter(p=>Number(p.jumlah)>0&&(
-   (p.ids||[]).some(id=>openIds.has(String(id)))||((p.ids||[]).length===0&&p.niat==='TU')
- )).map(p=>({date:p.tgl,amount:Number(p.jumlah),method:p.metode==='Tf'?'TF':'CASH'}));
- const directValid=directRows.map(r=>({...r,q:Number(String(r.qty).replace(',','.'))||0,p:Number(r.price.replace(/[^0-9]/g,''))||0})).filter(r=>r.description.trim()&&r.q>0&&r.p>0);
- const directTotal=directValid.reduce((s,r)=>s+r.q*r.p,0);
- const isDirect=directOpen;
- const receiptName=isDirect?directName.trim():name.trim();
- const receiptDate=isDirect?directDate:'';
- const rows=isDirect?directValid.map(r=>({date:receiptDate,description:r.description,qty:String(r.q),price:r.p,total:r.q*r.p})):openRows;
- const receiptTotal=isDirect?directTotal:total;
+ const data=useMemo(()=>{
+   if(!name.trim())return null;
+   const allocation=recalculatePerson(name.trim());
+   const pRows=db.getAllSync<PRow>("SELECT id,tanggal,barang,qty,harga,total FROM transaksi WHERE LOWER(TRIM(COALESCE(pengecer,'')))=? AND COALESCE(jenis,'') NOT LIKE 'Lapak%' ORDER BY tanggal,id",[name.trim().toLowerCase()]);
+   const dRows=db.getAllSync<DRow>("SELECT id,tanggal,items_json,mode,nominal,total FROM diluar WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id",[name.trim().toLowerCase()]);
+   const pById=new Map(pRows.map(r=>[String(r.id),r])),dById=new Map(dRows.map(r=>[String(r.id),r]));
+   const active=allocation.transactions.filter(t=>!t.lunas);
+   const rows:BillRow[]=active.flatMap(t=>{
+     if(t.side==='P'){
+       const r=pById.get(String(t.id).slice(1));
+       return [{date:t.hari,description:r?.barang||t.barang||'-',qty:r?.qty?numberText(r.qty):'',price:Number(r?.harga)||0,total:Number(t.total)||0}];
+     }
+     const r=dById.get(String(t.id).slice(1));
+     if(!r||r.mode==='nominal')return [{date:t.hari,description:'',qty:'',price:0,total:Number(t.total)||0}];
+     return parseItems(r.items_json).map(item=>({date:t.hari,description:item.nama||'',qty:item.berat?numberText(Number(item.berat)): '',price:Number(item.harga)||0,total:(Number(item.berat)||0)*(Number(item.harga)||0)}));
+   });
+   const activeIds=new Set(active.map(t=>String(t.id)));
+   const paymentGroups=new Map<string,{date:string;method:string;amount:number}>();
+   allocation.payments.filter(p=>Number(p.jumlah)>0&&((p.ids||[]).length===0||(p.ids||[]).some(id=>activeIds.has(String(id))))).forEach(p=>{
+     const method=String(p.metode||'').toLowerCase()==='tf'?'TF':'TU';
+     const key=method+'|'+p.tgl;
+     const current=paymentGroups.get(key)||{date:p.tgl,method,amount:0};
+     current.amount+=Number(p.jumlah)||0;paymentGroups.set(key,current);
+   });
+   const payments=[...paymentGroups.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.method.localeCompare(b.method));
+   const total=rows.reduce((sum,r)=>sum+r.total,0),paid=payments.reduce((sum,p)=>sum+p.amount,0);
+   const discount=active.reduce((sum,t)=>sum+Number(t.potongan||0),0);
+   const remaining=Math.max(0,total-paid-discount);
+   const footer:FooterRow[]=[];
+   if(rows.length>1)footer.push({label:'JUMLAH',value:rp(total),bold:true});
+   payments.forEach(p=>footer.push({label:p.method+'-'+dateText(p.date),value:'- '+rp(p.amount),red:true,small:true}));
+   if(payments.length)footer.push({label:'SISA',value:rp(remaining),bold:true});
+   for(let i=rows.length+footer.length;i<13;i++)footer.push({label:'',value:''});
+   return {allocation,rows,payments,total,paid,discount,remaining,footer};
+ },[name,refresh]);
+ const directValid=directRows.map(r=>({...r,q:Number(String(r.qty).replace(',','.'))||0,p:Number(r.price.replace(/[^0-9]/g,''))||0})).filter(r=>r.description.trim()&&(r.q>0||r.p>0));
+ const directTotal=directValid.reduce((sum,r)=>sum+r.q*r.p,0);
+ const isDirect=directOpen,receiptName=isDirect?directName.trim():name.trim();
+ const rows:BillRow[]=isDirect?directValid.map(r=>({date:directDate,description:r.description.trim(),qty:r.q?numberText(r.q):'',price:r.p,total:r.q*r.p})):data?.rows||[];
+ const total=isDirect?directTotal:data?.total||0;
+ const footer:FooterRow[]=isDirect?[{label:'TOTAL',value:rp(directTotal),bold:true},...Array.from({length:12},()=>({label:'',value:''}))]:data?.footer||[];
+ const fmtDateRow=(index:number)=>index>0&&rows[index-1].date===rows[index].date?'':dateText(rows[index].date);
  const html=()=>{
-   const bodyRows=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(isDirect?fmtDate(r.date):fmtDate(r.date))}</td><td>${esc(r.description)}</td><td class="num">${esc(r.qty||'-')}</td><td class="num">${r.price?rp(r.price):'-'}</td><td class="num">${rp(r.total)}</td></tr>`).join('');
-   const paymentRows=!isDirect?historyRows.map(p=>`<tr><td colspan="4">${esc(p.method)} · ${esc(fmtDate(p.date))}</td><td colspan="2" class="num">- ${rp(p.amount)}</td></tr>`).join(''):'';
-   const summary=!isDirect?`<tr><td colspan="4">TOTAL TAGIHAN</td><td colspan="2" class="num">${rp(total)}</td></tr>
-     <tr><td colspan="4">TOTAL PEMBAYARAN</td><td colspan="2" class="num">- ${rp(paid)}</td></tr>
-     ${discount>0?`<tr><td colspan="4">POTONGAN</td><td colspan="2" class="num">- ${rp(discount)}</td></tr>`:''}
-     <tr class="grand"><td colspan="4">SISA TAGIHAN</td><td colspan="2" class="num">${rp(remaining)}</td></tr>`:
-     `<tr class="grand"><td colspan="4">TOTAL</td><td colspan="2" class="num">${rp(directTotal)}</td></tr>`;
+   const body=rows.map((r,i)=>`<tr><td>${esc(fmtDateRow(i))}</td><td class="desc">${esc(r.description)}</td><td>${esc(r.qty)}</td><td class="right">${r.price?numberText(r.price):''}</td><td class="right">${r.total?numberText(r.total):''}</td></tr>`).join('');
+   const foot=footer.map(f=>`<tr class="${f.red?'red':''} ${f.bold?'bold':''}"><td></td><td></td><td></td><td class="${f.small?'small':''}">${esc(f.label)}</td><td class="right">${esc(f.value)}</td></tr>`).join('');
    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-   @page{size:A5;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;font-size:10px}
-   .brand{font-size:19px;font-weight:900;letter-spacing:1px}.sub{font-size:9px;color:#64748b;margin-top:3px}
-   .line{border-top:2px solid #172033;margin:12px 0}.to{font-size:12px;font-weight:700;margin:8px 0 12px}
-   table{width:100%;border-collapse:collapse}th{background:#f1f5f9;text-align:left;font-size:9px}
-   th,td{padding:7px 5px;border-bottom:1px solid #dbe1e8;vertical-align:top}.num{text-align:right;white-space:nowrap}
-   .grand td{font-weight:900;font-size:12px;border-top:2px solid #172033}.foot{margin-top:32px;text-align:right;color:#64748b;font-size:9px}
-   </style></head><body><div class="brand">ATS TSURAYYA</div><div class="sub">CATATAN DAGANG</div><div class="line"></div>
-   <div class="to">Kepada Yth: ${esc(receiptName)}</div>
-   <table><thead><tr><th>No</th><th>Tanggal</th><th>Nama Barang</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th></tr></thead>
-   <tbody>${bodyRows||'<tr><td colspan="6" style="text-align:center;padding:18px">Tidak ada rincian transaksi</td></tr>'}
-   ${paymentRows}</tbody><tfoot>${summary}</tfoot></table><div class="foot">Terima kasih</div></body></html>`;
+   @page{size:105mm 148mm;margin:0}*{box-sizing:border-box}body{margin:0;background:#fff;color:#0b2f5b;font-family:Arial,sans-serif}
+   .paper{width:105mm;min-height:148mm;padding:5mm 5mm 4mm;margin:0 auto}.head{display:flex;align-items:center;justify-content:center;gap:3mm;text-align:center}
+   .mark{width:24mm;height:24mm;border:2px solid #0b2f5b;border-radius:50%;display:flex;align-items:center;justify-content:center;font:bold 15pt Georgia,serif;flex:none}
+   .biz{line-height:1.08;min-width:0}.biz strong{font:900 19pt Georgia,serif;display:block}.biz p{font-size:7.5pt;font-weight:bold;margin:1px 0}
+   .bank{font-size:7pt!important;white-space:nowrap}.line{border-top:3px solid #0b2f5b;margin:3mm 0}
+   .to{display:flex;gap:2mm;font-size:9pt;margin-bottom:3mm}.to strong{font-weight:800}
+   table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4pt;color:#111}
+   col:nth-child(1){width:19%}col:nth-child(2){width:17.8%}col:nth-child(3){width:15.8%}col:nth-child(4){width:19.5%}col:nth-child(5){width:27.9%}
+   th{background:#4a6a92;color:white;font-weight:bold;border:1px solid #475569;padding:2mm 1mm;text-align:center}
+   td{border:1px solid #94a3b8;padding:1.5mm 1mm;text-align:center;white-space:nowrap;overflow:hidden}
+   td.desc{text-align:left;white-space:normal;overflow-wrap:anywhere}td.right{text-align:right}
+   tr.red td{color:#be123c}tr.bold td{font-weight:bold}td.small{font-size:6.5pt;font-weight:normal}
+   .foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:3mm;color:#0b2f5b}
+   .contacts{font-size:7.5pt;font-weight:bold;line-height:1.25}.sign{text-align:center;font-size:9pt;font-weight:bold;padding-right:6mm}
+   </style></head><body><div class="paper"><div class="head"><div class="mark">ATS</div><div class="biz"><strong>${esc(BUSINESS.name)}</strong><p>${esc(BUSINESS.tagline)}</p><p>${esc(BUSINESS.block)}</p><p>${esc(BUSINESS.address1)}</p><p>${esc(BUSINESS.address2)} | Tlp. ${esc(BUSINESS.phone)}</p><p class="bank">${esc(BUSINESS.bank)}</p></div></div>
+   <div class="line"></div><div class="to"><span>Kepada Yth :</span><strong>${esc(receiptName)}</strong></div>
+   <table><colgroup><col><col><col><col><col></colgroup><thead><tr><th>TANGGAL</th><th>DESKRIPSI</th><th>QTY</th><th>HARGA</th><th>TOTAL HARGA</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>
+   <div class="foot"><div class="contacts">${BUSINESS.contacts.map(esc).join('<br>')}</div><div class="sign">Hormat Kami<br><br>Rudi</div></div></div></body></html>`;
  };
  const makePdf=async()=>{
    if(!receiptName){Alert.alert('Nama belum diisi','Isi nama pelanggan atau nama pembeli terlebih dahulu.');return;}
    if(!rows.length){Alert.alert('Belum ada rincian','Tidak ada transaksi yang dapat dicetak.');return;}
-   setBusy(true);
-   try{const file=await Print.printToFileAsync({html:html(),base64:false});const available=await Sharing.isAvailableAsync();if(available)await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:'Bagikan Bon ATS TSURAYYA'});else Alert.alert('PDF dibuat',file.uri);}
-   catch(e){Alert.alert('Gagal membuat PDF',e instanceof Error?e.message:'Terjadi kesalahan saat membuat bon.');}
-   finally{setBusy(false);}
+   setBusy(true);try{const file=await Print.printToFileAsync({html:html(),base64:false});if(await Sharing.isAvailableAsync())await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:'Bagikan Bon ATS TSURAYYA'});else Alert.alert('PDF dibuat',file.uri);}
+   catch(e){Alert.alert('Gagal membuat PDF',e instanceof Error?e.message:'Terjadi kesalahan saat membuat bon.');}finally{setBusy(false);}
  };
- const addDirectRow=()=>setDirectRows(old=>[...old,{description:'',qty:'',price:''}]);
- const updateDirect=(index:number,key:'description'|'qty'|'price',value:string)=>setDirectRows(old=>old.map((r,i)=>i===index?{...r,[key]:value}:r));
- return <Page title="Cetak Bon" subtitle="Pratinjau dan bagikan bukti tagihan">
+ const updateDirect=(index:number,key:keyof DirectRow,value:string)=>setDirectRows(old=>old.map((r,i)=>i===index?{...r,[key]:value}:r));
+ return <Page title="Cetak Bon" subtitle="Pratinjau dan bagikan bon tagihan">
  <ScrollView contentContainerStyle={{gap:12,paddingBottom:32}}>
   <Card>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak bon tagihan</Text><TouchableOpacity onPress={()=>{setDirectOpen(v=>!v);setName('');}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
-   {!directOpen?<>
-    <Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak Bon</Text><TouchableOpacity onPress={()=>{setDirectOpen(v=>!v);setName('');}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
+   {!directOpen?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
     {showSuggestions&&name.trim().length>0&&suggestions.length>0&&<View style={s.suggestions}>{suggestions.map(p=><TouchableOpacity key={p.nama} onPress={()=>{setName(p.nama);setShowSuggestions(false);}} style={s.suggestion}><Text style={{color:colors.text,fontWeight:'600'}}>{p.nama}</Text></TouchableOpacity>)}</View>}
-    <Text style={s.hint}>Tagihan yang belum lunas akan muncul otomatis.</Text>
-    {result&&result.transactions.length>0&&openRows.length===0&&<Text style={s.success}>Semua transaksi sudah lunas.</Text>}
-   </>:<>
-    <Text style={s.subheading}>Buat Bon Pembelian Langsung</Text>
-    <Field label="Nama pembeli" value={directName} onChangeText={setDirectName} placeholder="Nama pembeli"/>
+    <Text style={s.hint}>Tagihan belum lunas muncul otomatis. Untuk pembelian langsung, gunakan tombol Buat Bon.</Text>
+    {data&&data.allocation.transactions.length>0&&data.rows.length===0&&<Text style={s.success}>Semua transaksi sudah lunas.</Text>}
+   </>:<View style={s.directPanel}>
+    <Text style={s.subheading}>Buat Bon Pembelian Langsung</Text><Field label="Nama Pembeli" value={directName} onChangeText={setDirectName} placeholder="Nama pembeli"/>
     <Field label="Tanggal" value={directDate} onChangeText={setDirectDate} placeholder="YYYY-MM-DD"/>
     {directRows.map((r,i)=><View key={i} style={s.directRow}>
-      <View style={{flex:1.35}}><Field label={i===0?'Nama barang':'Barang'} value={r.description} onChangeText={v=>updateDirect(i,'description',v)} placeholder="Nama barang"/></View>
-      <View style={{flex:.7}}><Field label={i===0?'Qty':'Qty'} value={r.qty} onChangeText={v=>updateDirect(i,'qty',v)} keyboardType="decimal-pad" placeholder="Kg"/></View>
-      <View style={{flex:1}}><Field label="Harga" value={r.price} onChangeText={v=>updateDirect(i,'price',v)} keyboardType="numeric" placeholder="Rp"/></View>
+      <View style={{flex:1.3}}><Field label={i===0?'Nama Barang':''} value={r.description} onChangeText={v=>updateDirect(i,'description',v)} placeholder="Nama barang"/></View>
+      <View style={{flex:.65}}><Field label={i===0?'Qty':''} value={r.qty} onChangeText={v=>updateDirect(i,'qty',v)} keyboardType="decimal-pad" placeholder="Qty"/></View>
+      <View style={{flex:1}}><Field label={i===0?'Harga':''} value={r.price} onChangeText={v=>updateDirect(i,'price',v)} keyboardType="numeric" placeholder="Harga"/></View>
       {directRows.length>1&&<TouchableOpacity onPress={()=>setDirectRows(old=>old.filter((_,j)=>j!==i))}><Text style={s.remove}>×</Text></TouchableOpacity>}
     </View>)}
-    <Action title="+ Tambah Barang" secondary onPress={addDirectRow}/>
-    <Text style={s.hint}>Bon langsung hanya menjadi bukti cetak/kirim. Tidak menambah tagihan atau mengubah status pembayaran.</Text>
-   </>}
+    <View style={{flexDirection:'row',gap:8}}><Action title="+ Tambah Barang" secondary onPress={()=>setDirectRows(old=>[...old,{description:'',qty:'',price:''}])}/><Action title="Buat Bon" onPress={()=>{if(!directName.trim()||!directValid.length){Alert.alert('Data belum lengkap','Isi nama pembeli dan minimal satu barang.');return;}setDirectOpen(true);}}/></View>
+    <Text style={s.hint}>Bukti ini hanya untuk dicetak/dikirim. Tidak membuat tagihan atau mengubah status pembayaran.</Text>
+   </View>}
   </Card>
-  {(name.trim()&&!directOpen)||directOpen?<Card style={{padding:0,overflow:'hidden'}}>
-    <View style={s.paper}>
-     <Text style={s.brand}>ATS TSURAYYA</Text><Text style={s.brandSub}>CATATAN DAGANG</Text><View style={s.rule}/>
-     <Text style={s.to}>Kepada Yth: {receiptName||'—'}</Text>
-     <View style={s.tableHead}><Text style={[s.cell,{flex:.5}]}>No</Text><Text style={[s.cell,{flex:1.2}]}>Tanggal</Text><Text style={[s.cell,{flex:2.4}]}>Barang</Text><Text style={[s.cell,{flex:1.2,textAlign:'right'}]}>Jumlah</Text></View>
-     {rows.map((r,i)=><View key={i} style={s.tableRow}><Text style={[s.cell,{flex:.5}]}>{i+1}</Text><Text style={[s.cell,{flex:1.2}]}>{fmtDate(r.date)}</Text><Text style={[s.cell,{flex:2.4}]}>{r.description}{r.qty?' · '+r.qty+' × '+money(r.price):''}</Text><Text style={[s.cell,{flex:1.2,textAlign:'right'}]}>{money(r.total)}</Text></View>)}
-     {rows.length===0&&<Text style={s.empty}>Tidak ada transaksi yang belum lunas.</Text>}
-     <View style={s.rule}/>
-     <View style={s.totalRow}><Text style={s.totalLabel}>{isDirect?'TOTAL':'Total tagihan'}</Text><Text style={s.totalValue}>{money(receiptTotal)}</Text></View>
-     {!isDirect&&<>
-      <View style={s.totalRow}><Text style={s.totalLabel}>Pembayaran</Text><Text style={s.totalValue}>- {money(paid)}</Text></View>
-      {discount>0&&<View style={s.totalRow}><Text style={s.totalLabel}>Potongan</Text><Text style={s.totalValue}>- {money(discount)}</Text></View>}
-      <View style={[s.totalRow,{marginTop:6,paddingTop:8,borderTopWidth:1,borderColor:colors.text}]}><Text style={s.balanceLabel}>SISA</Text><Text style={s.balanceValue}>{money(remaining)}</Text></View>
-     </>}
-     {!isDirect&&historyRows.length>0&&<View style={{marginTop:12,gap:4}}><Text style={s.totalLabel}>RIWAYAT PEMBAYARAN</Text>{historyRows.map((p,i)=><Text key={i} style={s.paymentLine}>{fmtDate(p.date)} · {p.method} · {money(p.amount)}</Text>)}</View>}
-     <Text style={s.thanks}>Terima kasih</Text>
-    </View>
-   </Card>:null}
-  {(name.trim()&&!directOpen)||directOpen?<Action title={busy?'Menyiapkan PDF...':'Cetak / Bagikan PDF'} onPress={makePdf}/>:null}
-  <Text style={s.hint}>Pratinjau ini mengikuti data transaksi dan alokasi pembayaran yang tersimpan di perangkat.</Text>
+  {((name.trim()&&!directOpen)||directOpen)&&<Card style={{padding:0,overflow:'hidden'}}>
+   <View style={s.paper}>
+    <View style={s.header}><View style={s.logo}><Text style={s.logoText}>ATS</Text></View><View style={s.business}><Text style={s.bizName}>{BUSINESS.name}</Text><Text style={s.bizLine}>{BUSINESS.tagline}</Text><Text style={s.bizLine}>{BUSINESS.block}</Text><Text style={s.bizLine}>{BUSINESS.address1}</Text><Text style={s.bizLine}>{BUSINESS.address2} | Tlp. {BUSINESS.phone}</Text><Text style={s.bizBank}>{BUSINESS.bank}</Text></View></View>
+    <View style={s.rule}/><View style={s.toLine}><Text style={s.toLabel}>Kepada Yth :</Text><Text style={s.toName}>{receiptName}</Text></View>
+    <View style={s.tableHeader}><Text style={[s.th,{flex:1.1}]}>TANGGAL</Text><Text style={[s.th,{flex:1.05}]}>DESKRIPSI</Text><Text style={[s.th,{flex:.85}]}>QTY</Text><Text style={[s.th,{flex:1.05}]}>HARGA</Text><Text style={[s.th,{flex:1.5}]}>TOTAL HARGA</Text></View>
+    {rows.map((r,i)=><View key={i} style={s.tableRow}><Text style={[s.td,{flex:1.1}]}>{fmtDateRow(i)}</Text><Text style={[s.td,{flex:1.05,textAlign:'left'}]}>{r.description}</Text><Text style={[s.td,{flex:.85}]}>{r.qty}</Text><Text style={[s.td,{flex:1.05,textAlign:'right'}]}>{r.price?numberText(r.price):''}</Text><Text style={[s.td,{flex:1.5,textAlign:'right'}]}>{r.total?numberText(r.total):''}</Text></View>)}
+    {footer.map((f,i)=><View key={i} style={[s.tableRow,f.red&&{backgroundColor:'#FFF1F2'}]}><Text style={[s.td,{flex:1.1}]}/><Text style={[s.td,{flex:1.05}]}/><Text style={[s.td,{flex:.85}]}/><Text style={[s.td,{flex:1.05,textAlign:'right'},f.small&&{fontSize:8},f.red&&{color:'#BE123C'},f.bold&&{fontWeight:'900'}]}>{f.label}</Text><Text style={[s.td,{flex:1.5,textAlign:'right'},f.red&&{color:'#BE123C'},f.bold&&{fontWeight:'900'}]}>{f.value}</Text></View>)}
+    <View style={s.bottom}><View style={s.contacts}>{BUSINESS.contacts.map((n,i)=><Text key={i} style={s.contact}>{n}</Text>)}</View><Text style={s.signature}>Hormat Kami{"\n\n"}Rudi</Text></View>
+   </View>
+  </Card>}
+  {((name.trim()&&!directOpen)||directOpen)&&<Action title={busy?'Menyiapkan PDF...':'Cetak / Bagikan PDF'} onPress={makePdf}/>}
  </ScrollView></Page>;
 }
 const s=StyleSheet.create({
- heading:{fontSize:16,fontWeight:'800',color:colors.text},link:{fontSize:13,fontWeight:'800',color:colors.green},
- hint:{fontSize:11,color:colors.muted,lineHeight:16},success:{fontSize:12,fontWeight:'800',color:colors.green,backgroundColor:'#ECFDF5',padding:10,borderRadius:8},
- suggestions:{borderWidth:1,borderColor:colors.line,borderRadius:9,overflow:'hidden'},suggestion:{padding:10,borderBottomWidth:1,borderBottomColor:colors.line},
- subheading:{fontWeight:'800',color:colors.text},directRow:{flexDirection:'row',alignItems:'flex-end',gap:6},remove:{fontSize:24,color:colors.red,fontWeight:'800',paddingHorizontal:4,paddingBottom:8},
- paper:{backgroundColor:'#FFFFFF',padding:18,gap:7},brand:{fontSize:20,fontWeight:'900',letterSpacing:1,color:'#172033'},brandSub:{fontSize:9,color:'#64748B',letterSpacing:1},rule:{height:2,backgroundColor:'#172033',marginVertical:7},
- to:{fontSize:13,fontWeight:'800',color:'#172033',marginBottom:5},tableHead:{flexDirection:'row',backgroundColor:'#F1F5F9',paddingVertical:8,paddingHorizontal:3},tableRow:{flexDirection:'row',paddingVertical:9,paddingHorizontal:3,borderBottomWidth:1,borderColor:'#E2E8F0'},cell:{fontSize:10,color:'#172033'},empty:{fontSize:11,color:'#64748B',textAlign:'center',padding:14},
- totalRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:4},totalLabel:{fontSize:11,fontWeight:'700',color:'#475569'},totalValue:{fontSize:11,fontWeight:'700',color:'#172033'},balanceLabel:{fontSize:13,fontWeight:'900',color:'#172033'},balanceValue:{fontSize:14,fontWeight:'900',color:'#172033'},paymentLine:{fontSize:10,color:'#475569'},thanks:{fontSize:10,color:'#64748B',textAlign:'right',marginTop:25}
+ heading:{fontSize:16,fontWeight:'800',color:colors.text},link:{fontSize:13,fontWeight:'800',color:colors.green},hint:{fontSize:11,color:colors.muted,lineHeight:16},
+ success:{fontSize:12,fontWeight:'800',color:colors.green,backgroundColor:'#ECFDF5',padding:10,borderRadius:8},suggestions:{borderWidth:1,borderColor:colors.line,borderRadius:9,overflow:'hidden'},
+ suggestion:{padding:10,borderBottomWidth:1,borderBottomColor:colors.line},subheading:{fontWeight:'800',color:'#065F46'},directPanel:{padding:10,borderRadius:12,borderWidth:1,borderColor:'#A7F3D0',backgroundColor:'#ECFDF5',gap:10},
+ directRow:{flexDirection:'row',alignItems:'flex-end',gap:6},remove:{fontSize:24,color:colors.red,fontWeight:'800',paddingHorizontal:4,paddingBottom:8},
+ paper:{backgroundColor:'#FFFFFF',padding:12,gap:0},header:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},logo:{width:68,height:68,borderWidth:2,borderColor:'#0B2F5B',borderRadius:40,alignItems:'center',justifyContent:'center'},logoText:{fontSize:23,fontWeight:'900',fontFamily:'Georgia',color:'#0B2F5B'},
+ business:{alignItems:'center',flex:1},bizName:{fontSize:20,fontWeight:'900',fontFamily:'Georgia',color:'#0B2F5B'},bizLine:{fontSize:8,fontWeight:'800',color:'#0B2F5B',textAlign:'center'},bizBank:{fontSize:7,fontWeight:'900',color:'#0B2F5B',textAlign:'center'},
+ rule:{height:3,backgroundColor:'#0B2F5B',marginVertical:10},toLine:{flexDirection:'row',gap:7,marginBottom:8},toLabel:{fontSize:11,color:'#0B2F5B'},toName:{fontSize:11,fontWeight:'900',color:'#0B2F5B'},
+ tableHeader:{flexDirection:'row',backgroundColor:'#4A6A92'},th:{fontSize:8,fontWeight:'900',color:'#FFFFFF',textAlign:'center',paddingVertical:7,paddingHorizontal:2,borderWidth:1,borderColor:'#475569'},
+ tableRow:{flexDirection:'row',minHeight:23},td:{fontSize:8,color:'#111827',paddingVertical:5,paddingHorizontal:2,textAlign:'center',borderWidth:StyleSheet.hairlineWidth,borderColor:'#94A3B8'},
+ bottom:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-end',marginTop:14},contacts:{paddingLeft:8},contact:{fontSize:9,fontWeight:'800',color:'#0B2F5B',lineHeight:13},signature:{fontSize:11,fontWeight:'800',color:'#0B2F5B',textAlign:'center',paddingHorizontal:14}
 });
