@@ -10,6 +10,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'src/**'
+      - 'README.md'
       - '.github/workflows/android-apk.yml'
 
 jobs:
