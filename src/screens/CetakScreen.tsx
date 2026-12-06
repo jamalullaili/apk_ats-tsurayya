@@ -34,8 +34,10 @@ export function CetakScreen(){
  const paid=result?.transactions.filter(t=>!t.lunas).reduce((s,t)=>s+Number(t.alloc||0),0)||0;
  const discount=result?.transactions.filter(t=>!t.lunas).reduce((s,t)=>s+Number(t.potongan||0),0)||0;
  const remaining=Math.max(0,total-paid-discount);
- const history=result?.payments||[];
- const historyRows=history.filter(p=>Number(p.jumlah)>0).map(p=>({date:p.tgl,amount:Number(p.jumlah),method:p.metode==='Tf'?'TF':'CASH'}));
+ const openIds=new Set((result?.transactions||[]).filter(t=>!t.lunas).map(t=>String(t.id)));
+ const historyRows=(result?.payments||[]).filter(p=>Number(p.jumlah)>0&&(
+   (p.ids||[]).some(id=>openIds.has(String(id)))||((p.ids||[]).length===0&&p.niat==='TU')
+ )).map(p=>({date:p.tgl,amount:Number(p.jumlah),method:p.metode==='Tf'?'TF':'CASH'}));
  const directValid=directRows.map(r=>({...r,q:Number(String(r.qty).replace(',','.'))||0,p:Number(r.price.replace(/[^0-9]/g,''))||0})).filter(r=>r.description.trim()&&r.q>0&&r.p>0);
  const directTotal=directValid.reduce((s,r)=>s+r.q*r.p,0);
  const isDirect=directOpen;
