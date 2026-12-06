@@ -75,3 +75,13 @@ Aplikasi belum siap untuk transaksi produksi. Fitur yang masih perlu dikerjakan 
 - Pemindahan penuh logika uang makan dan validasi seluruh perhitungan Laba.
 
 Jangan masukkan Supabase service-role key ke repository. Gunakan anon key dengan kebijakan RLS yang benar saat integrasi cloud dikerjakan.
+
+
+## Build APK melalui GitHub Actions
+
+1. Buka tab **Actions** pada repository.
+2. Pilih workflow **Build Android APK** lalu tekan **Run workflow**.
+3. Tunggu job selesai, buka hasil run, lalu unduh artifact **ATS-TSURAYYA-debug-apk**.
+4. Ekstrak ZIP artifact dan pasang `app-debug.apk` di perangkat Android. APK ini adalah build debug untuk pengujian, bukan rilis Play Store.
+
+Workflow juga berjalan otomatis saat file aplikasi utama berubah di branch `main`.
