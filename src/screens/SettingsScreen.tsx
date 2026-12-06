@@ -41,11 +41,20 @@ export function SettingsScreen(){
        [
          {text:'Batal',style:'cancel'},
          {text:'Pulihkan',style:'destructive',onPress:()=>{
-           try{
-             const next=restoreBackupJson(json);
-             setCounts(next);
-             Alert.alert('Pemulihan selesai','Data lokal berhasil dipulihkan dari file backup.');
-           }catch(error){Alert.alert('Pemulihan gagal',error instanceof Error?error.message:'File backup tidak dapat dipulihkan.');}
+           void (async()=>{
+             setBusy(true);
+             try{
+               const directory=FileSystem.documentDirectory;
+               if(!directory)throw new Error('Folder dokumen perangkat tidak tersedia untuk membuat cadangan pengaman.');
+               const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+               const safetyUri=directory+`ATS-TSURAYYA-sebelum-pemulihan-${stamp}.json`;
+               await FileSystem.writeAsStringAsync(safetyUri,createBackupJson(),{encoding:FileSystem.EncodingType.UTF8});
+               const next=restoreBackupJson(json);
+               setCounts(next);
+               Alert.alert('Pemulihan selesai','Data berhasil dipulihkan. Cadangan data sebelum pemulihan juga disimpan di perangkat.');
+             }catch(error){Alert.alert('Pemulihan gagal',error instanceof Error?error.message:'File backup tidak dapat dipulihkan.');}
+             finally{setBusy(false);refresh();}
+           })();
          }},
        ],
      );
