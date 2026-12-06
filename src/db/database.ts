@@ -9,6 +9,63 @@ function ensureColumn(table: string, column: string, definition: string) {
   }
 }
 
+const SYNCABLE_COLUMNS: Record<string, string[]> = {
+  pengirim: ['id','tanggal','nama','jenis','ongkos'],
+  barang: ['id','tanggal','pengirim','nama','dus','qty','modal','pieces_json'],
+  transaksi: ['id','tanggal','pengirim','barang','pengecer','jenis','qty','harga','total','bayar','status','catatan'],
+  diluar: ['id','tanggal','nama','items_json','mode','nominal','total'],
+  pembayaran: ['id','tanggal','nama','jumlah','metode','catatan','kind','niat','jenis','potongan','target_ids_json','selected_scope','grup_id'],
+  pembayaran_pengirim: ['id','tanggal','supplier','jumlah','metode','ket','niat','target_ids_json','potongan'],
+  uang_makan: ['id','tanggal','nama','jumlah'],
+  app_meta: ['key','value'],
+};
+
+/** Captures every local CRUD mutation, including writes made by older screens. */
+function installSyncOutboxTriggers() {
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS sync_outbox (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_name TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK(operation IN ('INSERT','UPDATE','DELETE')),
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sync_outbox_status_id ON sync_outbox(status,id);
+    CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT);
+    INSERT OR IGNORE INTO sync_meta(key,value) VALUES('capture_paused','0');
+  `);
+
+  Object.entries(SYNCABLE_COLUMNS).forEach(([table, columns]) => {
+    const idColumn = table === 'app_meta' ? 'key' : 'id';
+    const newJson = columns.map((column) => `'${column}', NEW."${column}"`).join(',');
+    const oldJson = columns.map((column) => `'${column}', OLD."${column}"`).join(',');
+    (['INSERT','UPDATE','DELETE'] as const).forEach((operation) => {
+      const ref = operation === 'DELETE' ? 'OLD' : 'NEW';
+      const payload = operation === 'DELETE' ? oldJson : newJson;
+      const trigger = `ats_sync_${table}_${operation.toLowerCase()}`;
+      db.execSync(`
+        DROP TRIGGER IF EXISTS "${trigger}";
+        CREATE TRIGGER "${trigger}" AFTER ${operation} ON "${table}"
+        WHEN COALESCE((SELECT value FROM sync_meta WHERE key='capture_paused'),'0') <> '1'
+        BEGIN
+          INSERT INTO sync_outbox(table_name,record_id,operation,payload_json,created_at)
+          VALUES(
+            '${table}',
+            CAST(${ref}."${idColumn}" AS TEXT),
+            '${operation}',
+            json_object(${payload}),
+            strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          );
+        END;
+      `);
+    });
+  });
+}
+
 export async function initDatabase() {
   db.execSync(`PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -74,7 +131,6 @@ export async function initDatabase() {
   CREATE INDEX IF NOT EXISTS idx_barang_pengirim_tanggal ON barang(pengirim, tanggal);
   `);
 
-  // Safe additive migrations for installations created by earlier starter builds.
   ensureColumn('barang', 'pieces_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn('diluar', 'mode', "TEXT NOT NULL DEFAULT 'rincian'");
   ensureColumn('diluar', 'nominal', 'REAL DEFAULT 0');
@@ -85,6 +141,14 @@ export async function initDatabase() {
   ensureColumn('pembayaran', 'target_ids_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn('pembayaran', 'selected_scope', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('pembayaran', 'grup_id', 'TEXT');
+  installSyncOutboxTriggers();
+}
+
+export function getPendingSyncCount(): number {
+  const row = db.getFirstSync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM sync_outbox WHERE status='pending'",
+  );
+  return Number(row?.count) || 0;
 }
 
 /** One chronological ID space for Pengecer and Diluar, like the web app's uid(). */
