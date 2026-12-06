@@ -23,6 +23,8 @@ Mesin `src/domain/allocation.ts` merupakan port dari `alokasiInti()` pada `index
 ## Database lokal
 SQLite menyimpan data secara lokal agar aplikasi dapat digunakan offline. Tabel utama: pengirim, barang, transaksi, diluar, pembayaran, pembayaran_pengirim, uang_makan, dan app_meta.
 
+Trigger SQLite mencatat setiap INSERT/UPDATE/DELETE ke `sync_outbox`, termasuk perubahan dari modul yang menulis langsung ke database. Antrean lokal sudah disiapkan, tetapi pengiriman ke Supabase, retry jaringan, autentikasi, RLS, dan rekonsiliasi konflik belum diaktifkan.
+
 ## Melihat aplikasi melalui Expo Go
 
 ### Cara paling mudah: GitHub Codespaces
