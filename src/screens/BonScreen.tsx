@@ -35,7 +35,7 @@ export function BonScreen(){
     const result=rows.map((row)=>{
       const bills=getOpenBillsForPerson(row.nama);
       return {name:row.nama,bills,total:bills.reduce((sum,bill)=>sum+bill.remaining,0),history:getPersonPaymentHistory(row.nama)};
-    }).filter((person)=>person.bills.length>0);
+    }).filter((person)=>person.bills.length>0||person.history.length>0);
     setPeople(result);
     if(selectedPerson && !result.some((person)=>person.name.toLowerCase()===selectedPerson.toLowerCase())){
       setSelectedPerson('');
@@ -110,10 +110,11 @@ export function BonScreen(){
           <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:10}}>
             <View style={{flex:1,gap:4}}>
               <Text style={{fontWeight:'800',fontSize:16,color:colors.text}}>{person.name}</Text>
-              <Text style={{fontSize:12,color:colors.muted}}>{person.bills.length} tagihan · Pengecer dan Diluar digabung</Text>
+              <Text style={{fontSize:12,color:colors.muted}}>{person.bills.length>0?person.bills.length+' tagihan terbuka · Pengecer dan Diluar digabung':'Semua transaksi sudah lunas'}</Text>
             </View>
             <Text style={{fontWeight:'800',color:colors.orange}}>{money(person.total)}</Text>
           </View>
+          {person.bills.length===0&&<Text style={{fontSize:12,color:colors.green,fontWeight:'700',marginTop:10}}>Semua transaksi sudah lunas.</Text>}
           {person.bills.map((bill)=>(
             <View key={bill.id} style={{paddingTop:10,marginTop:8,borderTopWidth:1,borderTopColor:colors.line,gap:4}}>
               <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
