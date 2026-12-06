@@ -90,7 +90,8 @@ export function CetakScreen(){
  const isDirect=directMode,receiptName=isDirect?directName.trim():name.trim();
  const rows:BillRow[]=isDirect?directValid.map(r=>({date:directDate,description:r.description.trim(),qty:r.q?numberText(r.q):'',price:r.p,total:r.q*r.p})):data?.rows||[];
  const total=isDirect?directTotal:data?.total||0;
- const directFooter:FooterRow[]=directValid.length>1?[{label:'JUMLAH',value:rp(directTotal),bold:true}]:[];\n const footer:FooterRow[]=isDirect?[...directFooter,...Array.from({length:Math.max(0,13-rows.length-directFooter.length)},()=>({label:'',value:''}))]:data?.footer||[];
+ const directFooter:FooterRow[]=directValid.length>1?[{label:'JUMLAH',value:rp(directTotal),bold:true}]:[];
+ const footer:FooterRow[]=isDirect?[...directFooter,...Array.from({length:Math.max(0,13-rows.length-directFooter.length)},()=>({label:'',value:''}))]:data?.footer||[];
  const fmtDateRow=(index:number)=>index>0&&rows[index-1].date===rows[index].date?'':dateText(rows[index].date);
  const html=()=>{
    const body=rows.map((r,i)=>`<tr><td>${esc(fmtDateRow(i))}</td><td class="desc">${esc(r.description)}</td><td>${esc(r.qty)}</td><td class="right">${r.price?numberText(r.price):''}</td><td class="right">${r.total?numberText(r.total):''}</td></tr>`).join('');
