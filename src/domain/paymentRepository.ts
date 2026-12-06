@@ -95,7 +95,10 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
 
   const before = recalculatePerson(name);
   const candidates = before.transactions
-    .filter((transaction) => !transaction.lunas && (transaction.bayar === '' || transaction.total > Number(transaction.bayar)))
+    .filter((transaction) => !transaction.lunas && (
+      transaction.status.startsWith('TU') ||
+      transaction.total - Number(transaction.bayar || 0) - transaction.potongan > 0
+    ))
     .map((transaction) => ({
       id: String(transaction.id),
       side: transaction.side,
@@ -103,7 +106,8 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
       remaining: Math.max(0, transaction.total - Number(transaction.bayar || 0) - transaction.potongan),
     }))
     .filter((item) => item.remaining > 0 || before.transactions.some((t) => String(t.id) === item.id && t.status.startsWith('TU')))
-    .sort((a, b) => a.hari.localeCompare(b.hari) || a.id.localeCompare(b.id));
+    .sort((a, b) => a.hari.localeCompare(b.hari) ||
+      (Number(a.id.replace(/^[PD]/, '')) - Number(b.id.replace(/^[PD]/, ''))));
 
   const targetSet = new Set(input.targetIds || []);
   const selected = input.intent === 'Lunas'
@@ -119,7 +123,6 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   });
 
   const groupId = `grp-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
-  const sideMain = selected[0]?.side || 'P';
   const sideList: Side[] = ['P', 'D'];
   db.withTransactionSync(() => {
     sideList.forEach((side) => {
