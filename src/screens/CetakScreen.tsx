@@ -104,8 +104,7 @@ export function CetakScreen(){
      <Text style={s.brand}>ATS TSURAYYA</Text><Text style={s.brandSub}>CATATAN DAGANG</Text><View style={s.rule}/>
      <Text style={s.to}>Kepada Yth: {receiptName||'—'}</Text>
      <View style={s.tableHead}><Text style={[s.cell,{flex:.5}]}>No</Text><Text style={[s.cell,{flex:1.2}]}>Tanggal</Text><Text style={[s.cell,{flex:2.4}]}>Barang</Text><Text style={[s.cell,{flex:1.2,textAlign:'right'}]}>Jumlah</Text></View>
-     {rows.map((r,i)=><View key={i} style={s.tableRow}><Text style={[s.cell,{flex:.5}]}>{i+1}</Text><Text style={[s.cell,{flex:1.2}]}>{fmtDate(r.date)}</Text><Text style={[s.cell,{flex:2.4}]}>{r.description}{r.qty?'
-'+r.qty+' × '+money(r.price):''}</Text><Text style={[s.cell,{flex:1.2,textAlign:'right'}]}>{money(r.total)}</Text></View>)}
+     {rows.map((r,i)=><View key={i} style={s.tableRow}><Text style={[s.cell,{flex:.5}]}>{i+1}</Text><Text style={[s.cell,{flex:1.2}]}>{fmtDate(r.date)}</Text><Text style={[s.cell,{flex:2.4}]}>{r.description}{r.qty?' · '+r.qty+' × '+money(r.price):''}</Text><Text style={[s.cell,{flex:1.2,textAlign:'right'}]}>{money(r.total)}</Text></View>)}
      {rows.length===0&&<Text style={s.empty}>Tidak ada transaksi yang belum lunas.</Text>}
      <View style={s.rule}/>
      <View style={s.totalRow}><Text style={s.totalLabel}>{isDirect?'TOTAL':'Total tagihan'}</Text><Text style={s.totalValue}>{money(receiptTotal)}</Text></View>
