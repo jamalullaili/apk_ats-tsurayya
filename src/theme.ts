@@ -1,0 +1,1 @@
+export const colors = { bg:'#F5F5F4', card:'#FFFFFF', text:'#1C1917', muted:'#78716C', line:'#E7E5E4', ink:'#1C1917', green:'#166534', greenBg:'#F0FDF4', orange:'#9A3412', orangeBg:'#FFF7ED', red:'#B91C1C', redBg:'#FEF2F2', blue:'#0B2F5B' };
