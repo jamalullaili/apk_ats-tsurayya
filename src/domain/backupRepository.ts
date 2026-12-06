@@ -65,20 +65,29 @@ export function inspectBackupJson(json: string): { createdAt: string; counts: Re
 export function restoreBackupJson(json: string): Record<BackupTable, number> {
   inspectBackupJson(json);
   const payload = JSON.parse(json) as BackupPayload;
-  db.withTransactionSync(() => {
-    BACKUP_TABLES.forEach((table) => db.runSync(`DELETE FROM "${table}"`));
-    BACKUP_TABLES.forEach((table) => {
-      const rows = payload.tables[table];
-      const known = new Set(db.getAllSync<{ name: string }>(`PRAGMA table_info("${table}")`).map((c) => c.name));
-      rows.forEach((row) => {
-        const columns = Object.keys(row).filter((key) => known.has(key) && /^[a-zA-Z0-9_]+$/.test(key));
-        if (!columns.length) return;
-        const names = columns.map((column) => `"${column}"`).join(',');
-        const placeholders = columns.map(() => '?').join(',');
-        const values = columns.map((column) => row[column] as SQLiteBindValue);
-        db.runSync(`INSERT INTO "${table}" (${names}) VALUES (${placeholders})`, values);
+  // Restoring a backup is a local snapshot replacement, not a series of user edits.
+  // Pause outbox capture so old rows are not replayed as cloud mutations later.
+  db.runSync("UPDATE sync_meta SET value='1' WHERE key='capture_paused'");
+  try {
+    db.withTransactionSync(() => {
+      BACKUP_TABLES.forEach((table) => db.runSync(`DELETE FROM "${table}"`));
+      BACKUP_TABLES.forEach((table) => {
+        const rows = payload.tables[table];
+        const known = new Set(db.getAllSync<{ name: string }>(`PRAGMA table_info("${table}")`).map((c) => c.name));
+        rows.forEach((row) => {
+          const columns = Object.keys(row).filter((key) => known.has(key) && /^[a-zA-Z0-9_]+$/.test(key));
+          if (!columns.length) return;
+          const names = columns.map((column) => `"${column}"`).join(',');
+          const placeholders = columns.map(() => '?').join(',');
+          const values = columns.map((column) => row[column] as SQLiteBindValue);
+          db.runSync(`INSERT INTO "${table}" (${names}) VALUES (${placeholders})`, values);
+        });
       });
+      // Discard stale local mutations from before the restored snapshot.
+      db.runSync('DELETE FROM sync_outbox');
     });
-  });
+  } finally {
+    db.runSync("UPDATE sync_meta SET value='0' WHERE key='capture_paused'");
+  }
   return getBackupCounts();
 }
