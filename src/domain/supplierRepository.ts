@@ -22,15 +22,19 @@ export function supplierAllocation(name:string,excludePaymentId?:number){
  return {...allocatePerson(transactions,payments),goods,payRows};
 }
 export function saveSupplierPayment(x:{supplier:string;date:string;amount:number;method:'Cash'|'Tf';intent:PaymentIntent;targetDates:string[];discount:boolean;editId?:number}){
- const name=x.supplier.trim(),amount=Math.round(Number(x.amount)||0);if(!name||!x.date)throw Error('Pengirim dan tanggal pembayaran wajib diisi.');
- const oldPayment=x.editId?db.getFirstSync<Pay>('SELECT * FROM pembayaran_pengirim WHERE id=?',[x.editId]):null;const before=supplierAllocation(name,x.editId),selected=before.transactions.filter(t=>!t.lunas&&(x.intent==='Lunas'?x.targetDates.includes(String(t.id)):true));
+ const name=x.supplier.trim(),amount=Math.round(Number(x.amount)||0);if(!name||!x.date)throw Error('Pengirim dan tanggal pembayaran wajib diisi.');if(amount<0)throw Error('Jumlah pembayaran tidak valid.');
+ const before=supplierAllocation(name,x.editId),selected=before.transactions.filter(t=>!t.lunas&&(x.intent==='Lunas'?x.targetDates.includes(String(t.id)):true));
  if(!selected.length)throw Error('Belum ada tagihan barang untuk pengirim ini.');
  const need=selected.reduce((s,t)=>s+Math.max(0,t.total-t.alloc),0),tu=before.payments.reduce((s,p)=>s+(Number(p.sisaTU)||0),0);
  if(x.intent==='TU'){const open=before.transactions.filter(t=>!t.lunas).reduce((s,t)=>s+Math.max(0,t.total-t.alloc),0);if(amount<=0)throw Error('Pembayaran TU harus lebih dari nol.');if(amount>open)throw Error('Pembayaran TU melebihi sisa tagihan pengirim.');}
- else{const gap=need-tu-amount;if(gap>0&&(gap>=50000||!x.discount))throw Error(gap>=50000?'Nominal belum cukup untuk Lunas.':'Centang potongan untuk selisih di bawah Rp50.000.');if(gap<0)throw Error('Nominal melebihi sisa tagihan dan saldo TU.');}
- const values=[x.date,name,amount,x.method,x.method==='Tf'?'TF':'Cash',x.intent,JSON.stringify(x.intent==='Lunas'?x.targetDates:[]),x.intent==='Lunas'&&x.discount?1:0];if(x.editId)db.runSync('UPDATE pembayaran_pengirim SET tanggal=?,supplier=?,jumlah=?,metode=?,ket=?,niat=?,target_ids_json=?,potongan=? WHERE id=?',[...values,x.editId]);else db.runSync('INSERT INTO pembayaran_pengirim(tanggal,supplier,jumlah,metode,ket,niat,target_ids_json,potongan) VALUES(?,?,?,?,?,?,?,?)',values);
- const after=supplierAllocation(name);
- if(x.intent==='Lunas'&&after.transactions.filter(t=>x.targetDates.includes(String(t.id))).some(t=>!t.lunas)){if(oldPayment)db.runSync('UPDATE pembayaran_pengirim SET tanggal=?,supplier=?,jumlah=?,metode=?,ket=?,niat=?,target_ids_json=?,potongan=? WHERE id=?',[oldPayment.tanggal,oldPayment.supplier,oldPayment.jumlah,oldPayment.metode,oldPayment.ket,oldPayment.niat,oldPayment.target_ids_json,oldPayment.potongan,x.editId??0]);else db.runSync('DELETE FROM pembayaran_pengirim WHERE id=(SELECT MAX(id) FROM pembayaran_pengirim)');throw Error('Pelunasan belum menutup semua tanggal yang dipilih. Pembayaran dibatalkan.');}
- return after;
+ else{const gap=need-tu-amount;if(gap>0&&(gap>=50000||!x.discount))throw Error(gap>=50000?'Nominal belum cukup untuk Lunas.':'Centang potongan untuk selisih di bawah Rp50.000.');if(gap<0&&amount>0)throw Error('Nominal melebihi sisa tagihan dan saldo TU.');}
+ const values=[x.date,name,amount,x.method,x.method==='Tf'?'TF':'Cash',x.intent,JSON.stringify(x.intent==='Lunas'?x.targetDates:[]),x.intent==='Lunas'&&x.discount?1:0];
+ db.withTransactionSync(()=>{
+  if(x.editId)db.runSync('UPDATE pembayaran_pengirim SET tanggal=?,supplier=?,jumlah=?,metode=?,ket=?,niat=?,target_ids_json=?,potongan=? WHERE id=?',[...values,x.editId]);
+  else db.runSync('INSERT INTO pembayaran_pengirim(tanggal,supplier,jumlah,metode,ket,niat,target_ids_json,potongan) VALUES(?,?,?,?,?,?,?,?)',values);
+  const after=supplierAllocation(name);
+  if(x.intent==='Lunas'&&after.transactions.filter(t=>x.targetDates.includes(String(t.id))).some(t=>!t.lunas))throw Error('Pelunasan belum menutup semua tanggal yang dipilih. Pembayaran dibatalkan.');
+ });
+ return supplierAllocation(name);
 }
 export function deleteSupplierPayment(id:number,name:string){db.runSync('DELETE FROM pembayaran_pengirim WHERE id=?',[id]);return supplierAllocation(name);}
