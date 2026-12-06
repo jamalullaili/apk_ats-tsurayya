@@ -25,6 +25,9 @@ SQLite menyimpan data secara lokal agar aplikasi dapat digunakan offline. Tabel 
 
 Trigger SQLite mencatat setiap INSERT/UPDATE/DELETE ke `sync_outbox`, termasuk perubahan dari modul yang menulis langsung ke database. Antrean lokal sudah disiapkan, tetapi pengiriman ke Supabase, retry jaringan, autentikasi, RLS, dan rekonsiliasi konflik belum diaktifkan.
 
+### Alur layar Penjualan native
+Layar Penjualan mengikuti alur sumber `index.html`: pilih tanggal, pilih Pengirim atau Diluar, navigasi cepat per pengirim, catat barang masuk, lalu tambahkan Pengecer dari barang terkait. Data Penjualan dikelompokkan berdasarkan tanggal dan pengirim. Dashboard menyediakan kalender bulanan dengan penanda tanggal yang memiliki transaksi.
+
 ## Melihat aplikasi melalui Expo Go
 
 ### Cara paling mudah: GitHub Codespaces
