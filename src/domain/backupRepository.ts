@@ -1,4 +1,5 @@
 import { db } from '../db/database';
+import type { SQLiteBindValue } from 'expo-sqlite';
 
 export const BACKUP_TABLES = [
   'pengirim','barang','transaksi','diluar','pembayaran',
@@ -73,7 +74,7 @@ export function restoreBackupJson(json: string): Record<BackupTable, number> {
         if (!columns.length) return;
         const names = columns.map((column) => `"${column}"`).join(',');
         const placeholders = columns.map(() => '?').join(',');
-        const values = columns.map((column) => row[column]);
+        const values = columns.map((column) => row[column] as SQLiteBindValue);
         db.runSync(`INSERT INTO "${table}" (${names}) VALUES (${placeholders})`, values);
       });
     });
