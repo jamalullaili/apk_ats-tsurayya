@@ -4,12 +4,11 @@ Aplikasi Android native (bukan WebView) menggunakan Expo, React Native, TypeScri
 
 ## Modul yang sudah memiliki fungsi dasar
 - Dashboard ringkasan harian
-- Penjualan Pengecer: input transaksi, subtotal, dan status hasil alokasi
-- Penjualan Diluar: input beberapa rincian barang atau nominal langsung
-- Bon: daftar tagihan gabungan Pengecer + Diluar, pembayaran TU/Lunas, pilihan tagihan Lunas, Cash/Transfer, potongan, serta riwayat pembayaran dengan edit/hapus
-- Nota: ringkasan berdasarkan pengirim
-- Laba: halaman awal; kalkulasi HPP/laba belum diaktifkan
-- Uang Makan
+- Penjualan Pengecer dan Diluar: input transaksi, rincian barang/nominal, subtotal
+- Bon: daftar tagihan gabungan Pengecer + Diluar, pembayaran TU/Lunas, pemilihan tagihan, Cash/Transfer, potongan, riwayat edit/hapus, dan hitung ulang alokasi
+- Nota Pengirim: tambah/edit/hapus pengirim dan barang, hitung modal barang per tanggal, setoran TU/Lunas, potongan, riwayat pembayaran edit/hapus
+- Laba: rekap bulanan dan rincian harian berdasarkan penjualan, modal barang, ongkos pengirim, pembayaran, sisa tagihan, dan uang makan
+- Uang Makan: pencatatan uang makan
 - Cetak Bon: halaman awal; ekspor PDF/gambar belum diaktifkan
 - Pengaturan: konfigurasi Supabase belum diaktifkan
 
@@ -17,29 +16,28 @@ Aplikasi Android native (bukan WebView) menggunakan Expo, React Native, TypeScri
 Mesin `src/domain/allocation.ts` merupakan port dari `alokasiInti()` pada `index.html`.
 
 - Pengecer dan Diluar dengan nama yang sama dihitung pada satu garis waktu.
-- ID transaksi Pengecer dan Diluar memakai satu urutan global agar transaksi pada tanggal yang sama tetap terurut.
-- Pembayaran TU dialokasikan sebagai saldo ke tagihan tertua; transaksi baru yang masuk ke siklus TU ikut dihitung.
-- Pembayaran Lunas hanya menutup transaksi yang dipilih, menggunakan saldo TU terlebih dahulu.
+- Pembayaran TU dialokasikan sebagai saldo ke tagihan tertua.
+- Pembayaran Lunas menutup transaksi yang dipilih dengan saldo TU lebih dahulu.
 - Potongan hanya berlaku untuk selisih positif di bawah Rp50.000 jika disetujui.
-- Riwayat pembayaran gabungan dapat diedit atau dihapus; setelah perubahan, alokasi dihitung ulang.
-
-Skenario regresi alokasi ada di `tests/allocation.test.cjs`. GitHub Actions menjalankan pemeriksaan TypeScript dan tes alokasi.
+- Riwayat pembayaran dapat diedit atau dihapus; setelah perubahan, alokasi dihitung ulang.
 
 ## Database lokal
-SQLite dibuat otomatis pada perangkat. Tabel meliputi pengirim, barang, transaksi, diluar, pembayaran, pembayaran_pengirim, uang_makan, dan app_meta. Migrasi skema awal dilakukan secara additive agar tabel starter sebelumnya tetap bisa dibuka.
+SQLite dibuat otomatis pada perangkat. Data tersimpan lokal/offline. Tabel utama meliputi pengirim, barang, transaksi, diluar, pembayaran, pembayaran_pengirim, uang_makan, dan app_meta.
 
-## Menjalankan proyek
-Memerlukan Node.js 20 atau lebih baru.
+## Menjalankan dan melihat aplikasi di Expo Go
+Memerlukan Node.js 20 atau lebih baru dan komputer/terminal yang dapat menjalankan proyek.
 ```bash
 npm install
-npx expo start
+npx expo start --tunnel
 ```
+Setelah Metro/Expo menampilkan QR dan alamat `exp://...`, buka Expo Go di Android lalu scan QR tersebut. URL Expo Go baru tersedia saat server Expo benar-benar berjalan; alamat itu bukan URL permanen dan tidak dapat dibuat hanya dari tautan repositori.
 
-Jalankan pemeriksaan kode dan skenario alokasi:
+## Pemeriksaan kode
 ```bash
 npx tsc --noEmit
 npm run test:allocation
-```
+``
+GitHub Actions menjalankan pemeriksaan TypeScript dan tes regresi alokasi pada setiap push ke `main`.
 
 ## Build APK
 ```bash
@@ -47,10 +45,10 @@ npm install -g eas-cli
 eas login
 eas build:configure
 eas build -p android --profile preview
-```
+``
 Profil preview pada `eas.json` menghasilkan APK untuk distribusi internal.
 
 ## Status dan batasan
-Aplikasi ini **belum siap untuk transaksi produksi**. Pencatatan dasar Pengecer/Diluar dan alokasi pembayaran dasar sudah dibuat, tetapi migrasi data historis, edit/hapus transaksi, pengelolaan master pengirim/barang, pelunasan/setoran pengirim, kalkulasi HPP dan laba, cetak bon identik dengan web, backup/restore, autentikasi dan sinkronisasi Supabase, serta pengujian integrasi database masih perlu diselesaikan dan diverifikasi terhadap aplikasi sumber.
+Aplikasi ini **belum siap untuk transaksi produksi**. Beberapa modul inti sudah dibuat, tetapi masih perlu diuji pada perangkat nyata dan dibandingkan menyeluruh dengan web sumber. Fitur yang belum selesai antara lain cetak bon yang identik dengan web, backup/restore, migrasi data historis, sinkronisasi Supabase/offline queue, autentikasi, dan pengujian integrasi database. Perhitungan Laba saat ini mengikuti struktur data native yang tersedia; fitur uang makan yang kompleks dari sumber web belum seluruhnya dipindahkan.
 
 Jangan masukkan Supabase service-role key ke repository. Gunakan anon key dengan kebijakan RLS yang benar saat integrasi cloud dikerjakan.
