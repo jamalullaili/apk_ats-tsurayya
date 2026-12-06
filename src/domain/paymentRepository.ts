@@ -57,10 +57,15 @@ export function recalculatePerson(name: string, excludeGroupId?: string): Alloca
     [normalized],
   );
   const paymentRows = excludeGroupId
-    ? db.getAllSync<PaymentRow>(
-        'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? AND (grup_id IS NULL OR grup_id<>?) ORDER BY tanggal,id',
-        [normalized, excludeGroupId],
-      )
+    ? excludeGroupId.startsWith('legacy-')
+      ? db.getAllSync<PaymentRow>(
+          'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? AND id<>? ORDER BY tanggal,id',
+          [normalized, Number(excludeGroupId.slice(7))],
+        )
+      : db.getAllSync<PaymentRow>(
+          'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? AND (grup_id IS NULL OR grup_id<>?) ORDER BY tanggal,id',
+          [normalized, excludeGroupId],
+        )
     : db.getAllSync<PaymentRow>(
         'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id',
         [normalized],
