@@ -38,7 +38,24 @@ export function CetakScreen(){
    const pRows=db.getAllSync<PRow>("SELECT id,tanggal,barang,qty,harga,total FROM transaksi WHERE LOWER(TRIM(COALESCE(pengecer,'')))=? AND COALESCE(jenis,'') NOT LIKE 'Lapak%' ORDER BY tanggal,id",[name.trim().toLowerCase()]);
    const dRows=db.getAllSync<DRow>("SELECT id,tanggal,items_json,mode,nominal,total FROM diluar WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id",[name.trim().toLowerCase()]);
    const pById=new Map(pRows.map(r=>[String(r.id),r])),dById=new Map(dRows.map(r=>[String(r.id),r]));
-   const active=allocation.transactions.filter(t=>!t.lunas);
+   const openItems=allocation.transactions.filter(t=>!t.lunas);
+   const includedKeys=new Set(openItems.map(t=>t.side+':'+String(t.id).slice(1)));
+   const includedPayments=new Set<string>();
+   let changed=true;
+   while(changed){
+     changed=false;
+     allocation.payments.forEach(p=>{
+       const payKey=String(p.id);
+       if(includedPayments.has(payKey))return;
+       const ids=p.ids||[];
+       const touches=ids.length===0||ids.some(id=>includedKeys.has((p.kind||'P')+':'+String(id).replace(/^[PD]/,'')));
+       if(touches){
+         includedPayments.add(payKey);changed=true;
+         ids.forEach(id=>includedKeys.add((p.kind||'P')+':'+String(id).replace(/^[PD]/,'')));
+       }
+     });
+   }
+   const active=allocation.transactions.filter(t=>includedKeys.has(t.side+':'+String(t.id).slice(1))&&!(t.side==='P'&&t.lunas));
    const rows:BillRow[]=active.flatMap(t=>{
      if(t.side==='P'){
        const r=pById.get(String(t.id).slice(1));
@@ -46,11 +63,12 @@ export function CetakScreen(){
      }
      const r=dById.get(String(t.id).slice(1));
      if(!r||r.mode==='nominal')return [{date:t.hari,description:'',qty:'',price:0,total:Number(t.total)||0}];
-     return parseItems(r.items_json).map(item=>({date:t.hari,description:item.nama||'',qty:item.berat?numberText(Number(item.berat)): '',price:Number(item.harga)||0,total:(Number(item.berat)||0)*(Number(item.harga)||0)}));
+     return parseItems(r.items_json).map(item=>({date:t.hari,description:item.nama||'',qty:item.berat?numberText(Number(item.berat)):'',price:Number(item.harga)||0,total:(Number(item.berat)||0)*(Number(item.harga)||0)}));
    });
-   const activeIds=new Set(active.map(t=>String(t.id)));
+   const openPIds=new Set(openItems.filter(t=>t.side==='P').map(t=>String(t.id)));
+   const payOpen=allocation.payments.filter(p=>includedPayments.has(String(p.id))&&(p.kind==='D'||(p.ids||[]).some(id=>openPIds.has(String(id)))));
    const paymentGroups=new Map<string,{date:string;method:string;amount:number}>();
-   allocation.payments.filter(p=>Number(p.jumlah)>0&&((p.ids||[]).length===0||(p.ids||[]).some(id=>activeIds.has(String(id))))).forEach(p=>{
+   payOpen.filter(p=>Number(p.jumlah)>0).forEach(p=>{
      const method=String(p.metode||'').toLowerCase()==='tf'?'TF':'TU';
      const key=method+'|'+p.tgl;
      const current=paymentGroups.get(key)||{date:p.tgl,method,amount:0};
