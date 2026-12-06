@@ -30,7 +30,7 @@ export function DashboardScreen({navigation}:any){
   const names=[...new Set([...p.map(x=>(x.pengecer||'').trim()),...outside.map(x=>(x.nama||'').trim())].filter(Boolean))];
   const allocated=new Map<string,{alloc:number;potongan:number}>();
   names.forEach(name=>recalculatePerson(name).transactions.forEach(t=>allocated.set(String(t.id),{alloc:Number(t.alloc)||0,potongan:Number(t.potongan)||0})));
-  const dayRows=[...p.map(x=>({id:x.id,total:Number(x.total)||0})),...outside.map(x=>({id:x.id,total:Number(x.total)||0}))];
+  const dayRows=[...p.map(x=>({id:'P'+x.id,total:Number(x.total)||0})),...outside.map(x=>({id:'D'+x.id,total:Number(x.total)||0}))];
   const paid=dayRows.reduce((sum,x)=>sum+Math.min(x.total,allocated.get(String(x.id))?.alloc||0),0);
   const unpaid=dayRows.reduce((sum,x)=>sum+Math.max(0,x.total-(allocated.get(String(x.id))?.alloc||0)-(allocated.get(String(x.id))?.potongan||0)),0);
   setSummary({trx:dayRows.length,total:dayRows.reduce((sum,x)=>sum+x.total,0),unpaid,paid});
