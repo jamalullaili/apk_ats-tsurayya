@@ -72,10 +72,17 @@ export interface AllocatedPayment extends AllocationPayment {
   sisaTU: number;
 }
 
+export interface AllocationCycle {
+  no: number;
+  trxIds: Array<number | string>;
+  hasTU: boolean;
+  tuMetode: string;
+}
+
 export interface AllocationResult {
   transactions: AllocatedTransaction[];
   payments: AllocatedPayment[];
-  cycles: Array<{ no: number; trxIds: Array<number | string>; hasTU: boolean; tuMetode: string }>;
+  cycles: AllocationCycle[];
 }
 
 const numeric = (value: unknown) => Number(String(value ?? '').replace(/^[PD]/, '')) || 0;
@@ -112,9 +119,9 @@ export function allocatePerson(
   });
 
   const transactions: AllocatedTransaction[] = sourceTransactions
-    .map((transaction) => ({
+    .map((transaction): AllocatedTransaction => ({
       ...transaction,
-      bayar: '',
+      bayar: '' as const,
       status: 'Belum',
       tanggal: '',
       alloc: 0,
@@ -133,9 +140,9 @@ export function allocatePerson(
     .sort((a, b) => dateSort(a.hari, b.hari) || (numeric(a.id) - numeric(b.id)));
 
   const lots: Array<{ payment: AllocatedPayment; remaining: number }> = [];
-  const cycles: AllocationResult['cycles'] = [];
+  const cycles: AllocationCycle[] = [];
   const created = new Set<string>();
-  let active: AllocationResult['cycles'][number] | null = null;
+  let active: AllocationCycle | null = null;
 
   const openCycle = () => {
     active = { no: cycles.length + 1, trxIds: [], hasTU: false, tuMetode: 'Cash' };
@@ -274,11 +281,11 @@ export function allocatePerson(
     }
 
     if (active && pool.every((transaction) => transaction.lunas)) {
-      const stillOpenIds = active.trxIds.filter((id) =>
+      const stillOpenIds: Array<number | string> = active.trxIds.filter((id) =>
         !transactions.find((transaction) => keyId(transaction.id) === keyId(id))?.lunas,
       );
       if (stillOpenIds.length) {
-        const next = { no: cycles.length + 1, trxIds: stillOpenIds, hasTU: false, tuMetode: 'Cash' };
+        const next: AllocationCycle = { no: cycles.length + 1, trxIds: stillOpenIds, hasTU: false, tuMetode: 'Cash' };
         cycles.push(next);
         stillOpenIds.forEach((id) => {
           const transaction = transactions.find((item) => keyId(item.id) === keyId(id));
