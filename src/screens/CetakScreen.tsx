@@ -23,7 +23,7 @@ const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 
 export function CetakScreen(){
  const [refresh,setRefresh]=useState(0),[name,setName]=useState(''),[showSuggestions,setShowSuggestions]=useState(false);
- const [directOpen,setDirectOpen]=useState(false),[directName,setDirectName]=useState(''),[directDate,setDirectDate]=useState(todayISO());
+ const [directOpen,setDirectOpen]=useState(false),[directMode,setDirectMode]=useState(false),[directName,setDirectName]=useState(''),[directDate,setDirectDate]=useState(todayISO());
  const [directRows,setDirectRows]=useState<DirectRow[]>([{description:'',qty:'',price:''}]),[busy,setBusy]=useState(false);
  useFocusEffect(useCallback(()=>{setRefresh(v=>v+1);},[]));
  const people=db.getAllSync<PersonOption>(`SELECT DISTINCT nama FROM (
@@ -69,10 +69,10 @@ export function CetakScreen(){
  },[name,refresh]);
  const directValid=directRows.map(r=>({...r,q:Number(String(r.qty).replace(',','.'))||0,p:Number(r.price.replace(/[^0-9]/g,''))||0})).filter(r=>r.description.trim()&&(r.q>0||r.p>0));
  const directTotal=directValid.reduce((sum,r)=>sum+r.q*r.p,0);
- const isDirect=directOpen,receiptName=isDirect?directName.trim():name.trim();
+ const isDirect=directMode,receiptName=isDirect?directName.trim():name.trim();
  const rows:BillRow[]=isDirect?directValid.map(r=>({date:directDate,description:r.description.trim(),qty:r.q?numberText(r.q):'',price:r.p,total:r.q*r.p})):data?.rows||[];
  const total=isDirect?directTotal:data?.total||0;
- const footer:FooterRow[]=isDirect?[{label:'TOTAL',value:rp(directTotal),bold:true},...Array.from({length:12},()=>({label:'',value:''}))]:data?.footer||[];
+ const directFooter:FooterRow[]=directValid.length>1?[{label:'JUMLAH',value:rp(directTotal),bold:true}]:[];\n const footer:FooterRow[]=isDirect?[...directFooter,...Array.from({length:Math.max(0,13-rows.length-directFooter.length)},()=>({label:'',value:''}))]:data?.footer||[];
  const fmtDateRow=(index:number)=>index>0&&rows[index-1].date===rows[index].date?'':dateText(rows[index].date);
  const html=()=>{
    const body=rows.map((r,i)=>`<tr><td>${esc(fmtDateRow(i))}</td><td class="desc">${esc(r.description)}</td><td>${esc(r.qty)}</td><td class="right">${r.price?numberText(r.price):''}</td><td class="right">${r.total?numberText(r.total):''}</td></tr>`).join('');
@@ -107,7 +107,7 @@ export function CetakScreen(){
  return <Page title="Cetak Bon" subtitle="Pratinjau dan bagikan bon tagihan">
  <ScrollView contentContainerStyle={{gap:12,paddingBottom:32}}>
   <Card>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak Bon</Text><TouchableOpacity onPress={()=>{setDirectOpen(v=>!v);setName('');}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak Bon</Text><TouchableOpacity onPress={()=>{if(directOpen||directMode){setDirectOpen(false);setDirectMode(false);}else{setDirectOpen(true);setName('');}}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
    {!directOpen?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
     {showSuggestions&&name.trim().length>0&&suggestions.length>0&&<View style={s.suggestions}>{suggestions.map(p=><TouchableOpacity key={p.nama} onPress={()=>{setName(p.nama);setShowSuggestions(false);}} style={s.suggestion}><Text style={{color:colors.text,fontWeight:'600'}}>{p.nama}</Text></TouchableOpacity>)}</View>}
     <Text style={s.hint}>Tagihan belum lunas muncul otomatis. Untuk pembelian langsung, gunakan tombol Buat Bon.</Text>
@@ -121,11 +121,11 @@ export function CetakScreen(){
       <View style={{flex:1}}><Field label={i===0?'Harga':''} value={r.price} onChangeText={v=>updateDirect(i,'price',v)} keyboardType="numeric" placeholder="Harga"/></View>
       {directRows.length>1&&<TouchableOpacity onPress={()=>setDirectRows(old=>old.filter((_,j)=>j!==i))}><Text style={s.remove}>×</Text></TouchableOpacity>}
     </View>)}
-    <View style={{flexDirection:'row',gap:8}}><Action title="+ Tambah Barang" secondary onPress={()=>setDirectRows(old=>[...old,{description:'',qty:'',price:''}])}/><Action title="Buat Bon" onPress={()=>{if(!directName.trim()||!directValid.length){Alert.alert('Data belum lengkap','Isi nama pembeli dan minimal satu barang.');return;}setDirectOpen(true);}}/></View>
+    <View style={{flexDirection:'row',gap:8}}><Action title="+ Tambah Barang" secondary onPress={()=>setDirectRows(old=>[...old,{description:'',qty:'',price:''}])}/><Action title="Buat Bon" onPress={()=>{if(!directName.trim()||!directValid.length){Alert.alert('Data belum lengkap','Isi nama pembeli dan minimal satu barang.');return;}setDirectMode(true);setDirectOpen(false);}}/></View>
     <Text style={s.hint}>Bukti ini hanya untuk dicetak/dikirim. Tidak membuat tagihan atau mengubah status pembayaran.</Text>
    </View>}
   </Card>
-  {((name.trim()&&!directOpen)||directOpen)&&<Card style={{padding:0,overflow:'hidden'}}>
+  {((name.trim()&&!directOpen&&!directMode)||directMode)&&<Card style={{padding:0,overflow:'hidden'}}>
    <View style={s.paper}>
     <View style={s.header}><View style={s.logo}><Text style={s.logoText}>ATS</Text></View><View style={s.business}><Text style={s.bizName}>{BUSINESS.name}</Text><Text style={s.bizLine}>{BUSINESS.tagline}</Text><Text style={s.bizLine}>{BUSINESS.block}</Text><Text style={s.bizLine}>{BUSINESS.address1}</Text><Text style={s.bizLine}>{BUSINESS.address2} | Tlp. {BUSINESS.phone}</Text><Text style={s.bizBank}>{BUSINESS.bank}</Text></View></View>
     <View style={s.rule}/><View style={s.toLine}><Text style={s.toLabel}>Kepada Yth :</Text><Text style={s.toName}>{receiptName}</Text></View>
@@ -135,7 +135,7 @@ export function CetakScreen(){
     <View style={s.bottom}><View style={s.contacts}>{BUSINESS.contacts.map((n,i)=><Text key={i} style={s.contact}>{n}</Text>)}</View><Text style={s.signature}>Hormat Kami{"\n\n"}Rudi</Text></View>
    </View>
   </Card>}
-  {((name.trim()&&!directOpen)||directOpen)&&<Action title={busy?'Menyiapkan PDF...':'Cetak / Bagikan PDF'} onPress={makePdf}/>}
+  {((name.trim()&&!directOpen&&!directMode)||directMode)&&<Action title={busy?'Menyiapkan PDF...':'Cetak / Bagikan PDF'} onPress={makePdf}/>}
  </ScrollView></Page>;
 }
 const s=StyleSheet.create({
