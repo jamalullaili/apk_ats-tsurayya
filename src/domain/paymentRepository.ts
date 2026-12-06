@@ -91,7 +91,7 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   const amount = Math.round(Number(input.amount) || 0);
   if (!name) throw new Error('Nama pelanggan wajib diisi.');
   if (!input.date) throw new Error('Tanggal pembayaran wajib diisi.');
-  if (amount <= 0) throw new Error('Jumlah pembayaran harus lebih dari nol.');
+  if (amount < 0) throw new Error('Jumlah pembayaran tidak valid.');
 
   const before = recalculatePerson(name);
   const candidates = before.transactions
@@ -114,6 +114,22 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
     ? candidates.filter((item) => targetSet.has(item.id))
     : candidates;
   if (!selected.length) throw new Error('Tidak ada tagihan terbuka yang dapat menerima pembayaran ini.');
+  const selectedTotal = selected.reduce((sum, item) => sum + item.remaining, 0);
+  if (input.intent === 'TU') {
+    if (amount <= 0) throw new Error('Jumlah pembayaran TU harus lebih dari nol.');
+    if (selectedTotal <= 0) throw new Error('Tidak ada sisa tagihan untuk pembayaran TU.');
+    if (amount > selectedTotal) throw new Error('Pembayaran TU tidak boleh melebihi total sisa tagihan.');
+  } else {
+    if (amount > selectedTotal) throw new Error('Jumlah pembayaran melebihi sisa tagihan yang dipilih.');
+    if (selectedTotal === 0 && amount !== 0) throw new Error('Tagihan ini sudah tertutup oleh saldo TU; nominal pelunasan harus Rp0.');
+    if (selectedTotal > 0 && amount <= 0) throw new Error('Jumlah pembayaran harus diisi.');
+    const difference = selectedTotal - amount;
+    if (difference > 0 && (difference >= 50000 || !input.discount)) {
+      throw new Error(difference >= 50000
+        ? 'Nominal belum cukup untuk Lunas. Gunakan TU atau tambah pembayaran.'
+        : 'Centang potongan untuk menganggap selisih di bawah Rp50.000 sebagai Lunas.');
+    }
+  }
 
   let remainingMoney = amount;
   const allocated: Record<string, number> = {};
