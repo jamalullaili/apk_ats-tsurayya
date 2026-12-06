@@ -2,12 +2,12 @@ import React,{useCallback,useState} from 'react';
 import {Alert,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {db,money,todayISO} from '../db/database';
-import {getOpenBillsForPerson,savePersonPayment} from '../domain/paymentRepository';
+import {deletePersonPayment,getOpenBillsForPerson,getPersonPaymentHistory,savePersonPayment,type PersonPaymentHistoryItem} from '../domain/paymentRepository';
 import {Page,Card,Field,Action} from '../components/UI';
 import {colors} from '../theme';
 
 type Bill = ReturnType<typeof getOpenBillsForPerson>[number];
-type PersonSummary = {name:string;bills:Bill[];total:number};
+type PersonSummary = {name:string;bills:Bill[];total:number;history:PersonPaymentHistoryItem[]};
 
 export function BonScreen(){
   const [people,setPeople]=useState<PersonSummary[]>([]);
@@ -18,6 +18,7 @@ export function BonScreen(){
   const [intent,setIntent]=useState<'TU'|'Lunas'>('TU');
   const [discount,setDiscount]=useState(false);
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
+  const [editingGroupId,setEditingGroupId]=useState<string|null>(null);
   const [refresh,setRefresh]=useState(0);
 
   const load=()=>{
@@ -33,7 +34,7 @@ export function BonScreen(){
     `);
     const result=rows.map((row)=>{
       const bills=getOpenBillsForPerson(row.nama);
-      return {name:row.nama,bills,total:bills.reduce((sum,bill)=>sum+bill.remaining,0)};
+      return {name:row.nama,bills,total:bills.reduce((sum,bill)=>sum+bill.remaining,0),history:getPersonPaymentHistory(row.nama)};
     }).filter((person)=>person.bills.length>0);
     setPeople(result);
     if(selectedPerson && !result.some((person)=>person.name.toLowerCase()===selectedPerson.toLowerCase())){
@@ -55,6 +56,25 @@ export function BonScreen(){
     setMethod('Cash');
     setDiscount(false);
     setSelectedIds([]);
+    setEditingGroupId(null);
+  };
+  const editHistory=(person:PersonSummary,history:PersonPaymentHistoryItem)=>{
+    const bills=getOpenBillsForPerson(person.name,history.groupId);
+    setPeople((old)=>old.map((item)=>item.name.toLowerCase()===person.name.toLowerCase()?{...item,bills,total:bills.reduce((sum,bill)=>sum+bill.remaining,0)}:item));
+    setSelectedPerson(person.name);
+    setEditingGroupId(history.groupId);
+    setDate(history.date);
+    setAmount(String(history.amount));
+    setMethod(history.method);
+    setIntent(history.intent);
+    setDiscount(history.discount);
+    setSelectedIds(history.targetIds);
+  };
+  const removeHistory=(person:PersonSummary,history:PersonPaymentHistoryItem)=>{
+    Alert.alert('Hapus pembayaran?',\`Riwayat pembayaran \${money(history.amount)} akan dihapus dan alokasi dihitung ulang.\`,[
+      {text:'Batal',style:'cancel'},
+      {text:'Hapus',style:'destructive',onPress:()=>{deletePersonPayment(person.name,history.groupId);setSelectedPerson('');setEditingGroupId(null);setRefresh((value)=>value+1);}},
+    ]);
   };
   const submit=()=>{
     const person=people.find((item)=>item.name.toLowerCase()===selectedPerson.toLowerCase());
@@ -66,13 +86,14 @@ export function BonScreen(){
     try{
       const result=savePersonPayment({
         name:selectedPerson,date,amount:Number(amount.replace(/[^0-9]/g,'')),
-        method,intent,targetIds:intent==='Lunas'?selectedIds:[],discount,
+        method,intent,targetIds:intent==='Lunas'?selectedIds:[],discount,editGroupId:editingGroupId||undefined,
       });
       const stillOpen=result.transactions.filter((transaction)=>!transaction.lunas);
       const openAmount=stillOpen.reduce((sum,transaction)=>sum+Math.max(0,transaction.total-Number(transaction.bayar||0)-transaction.potongan),0);
       Alert.alert('Pembayaran tersimpan',`Status pembayaran berhasil dihitung ulang. Sisa tagihan orang ini: ${money(openAmount)}.`);
       setSelectedPerson('');
       setSelectedIds([]);
+      setEditingGroupId(null);
       setAmount('');
       setRefresh((value)=>value+1);
     }catch(error){
@@ -106,10 +127,21 @@ export function BonScreen(){
               </View>
             </View>
           ))}
-          <Action title={selectedPerson.toLowerCase()===person.name.toLowerCase()?'Tutup pembayaran':' + Bayar'} onPress={()=>selectedPerson.toLowerCase()===person.name.toLowerCase()?setSelectedPerson(''):openPayment(person)} secondary/>
+          {person.history.length>0&&<View style={{marginTop:12,paddingTop:10,borderTopWidth:1,borderTopColor:colors.line,gap:8}}>
+            <Text style={{fontSize:12,fontWeight:'800',color:colors.text}}>Riwayat pembayaran</Text>
+            {person.history.map((history)=><View key={history.groupId} style={{flexDirection:'row',alignItems:'center',gap:8}}>
+              <View style={{flex:1,gap:2}}>
+                <Text style={{fontSize:12,fontWeight:'800',color:colors.text}}>{money(history.amount)} · {history.intent}{history.discount?' (Potongan)':''}</Text>
+                <Text style={{fontSize:11,color:colors.muted}}>{history.date} · {history.method==='Tf'?'Transfer':'Cash'}</Text>
+              </View>
+              <TouchableOpacity onPress={()=>editHistory(person,history)}><Text style={{fontSize:11,fontWeight:'800',color:colors.blue}}>Edit</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>removeHistory(person,history)}><Text style={{fontSize:11,fontWeight:'800',color:colors.red}}>Hapus</Text></TouchableOpacity>
+            </View>)}
+          </View>}
+          <Action title={selectedPerson.toLowerCase()===person.name.toLowerCase()?'Tutup pembayaran':' + Bayar'} onPress={()=>{if(selectedPerson.toLowerCase()===person.name.toLowerCase()){setSelectedPerson('');setEditingGroupId(null);}else openPayment(person);}} secondary/>
           {selectedPerson.toLowerCase()===person.name.toLowerCase()&&(
             <View style={{gap:10,marginTop:8}}>
-              <Text style={{fontSize:14,fontWeight:'800',color:colors.text}}>Pembayaran · {person.name}</Text>
+              <Text style={{fontSize:14,fontWeight:'800',color:colors.text}}>{editingGroupId?'Edit pembayaran':'Pembayaran'} · {person.name}</Text>
               <Field label="Tanggal pembayaran" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD"/>
               <Field label="Jumlah pembayaran (Rp)" value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder="Masukkan nominal"/>
               <Text style={{fontSize:12,fontWeight:'700',color:colors.muted}}>Metode pembayaran</Text>
@@ -134,7 +166,8 @@ export function BonScreen(){
                   <Text style={{fontSize:12,color:colors.text}}>Gunakan potongan (selisih harus di bawah Rp50.000)</Text>
                 </TouchableOpacity>
               </>}
-              <Action title="Simpan pembayaran" onPress={submit}/>
+              <Action title={editingGroupId?'Simpan perubahan':'Simpan pembayaran'} onPress={submit}/>
+              {editingGroupId&&<Action title="Batal edit" secondary onPress={()=>{setEditingGroupId(null);setSelectedPerson('');setSelectedIds([]);setRefresh((value)=>value+1);}}/>}
             </View>
           )}
         </Card>
