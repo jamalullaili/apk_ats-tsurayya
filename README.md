@@ -84,4 +84,4 @@ Jangan masukkan Supabase service-role key ke repository. Gunakan anon key dengan
 3. Tunggu job selesai, buka hasil run, lalu unduh artifact **ATS-TSURAYYA-debug-apk**.
 4. Ekstrak ZIP artifact dan pasang `app-debug.apk` di perangkat Android. APK ini adalah build debug untuk pengujian, bukan rilis Play Store.
 
-Workflow juga berjalan otomatis saat file aplikasi utama berubah di branch `main`. Proses build menggunakan Android SDK 36 dan menghasilkan APK debug yang dapat dipasang untuk uji coba.
+Workflow juga berjalan otomatis saat file aplikasi utama berubah di branch `main`. Proses build menggunakan Android SDK 36 (dipasang langsung melalui sdkmanager) dan menghasilkan APK debug yang dapat dipasang untuk uji coba.
