@@ -42,9 +42,11 @@ export interface PersonPaymentInput {
   /** IDs prefixed with P or D, e.g. P12 and D7. */
   targetIds?: string[];
   discount?: boolean;
+  /** Existing grouped payment to replace when editing history. */
+  editGroupId?: string;
 }
 
-export function recalculatePerson(name: string): AllocationResult {
+export function recalculatePerson(name: string, excludeGroupId?: string): AllocationResult {
   const normalized = normalizePersonName(name);
   const pRows = db.getAllSync<TransactionRow>(
     `SELECT * FROM transaksi WHERE LOWER(TRIM(COALESCE(pengecer,'')))=? AND COALESCE(jenis,'') NOT LIKE 'Lapak%' ORDER BY tanggal,id`,
@@ -54,10 +56,15 @@ export function recalculatePerson(name: string): AllocationResult {
     'SELECT * FROM diluar WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id',
     [normalized],
   );
-  const paymentRows = db.getAllSync<PaymentRow>(
-    'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id',
-    [normalized],
-  );
+  const paymentRows = excludeGroupId
+    ? db.getAllSync<PaymentRow>(
+        'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? AND (grup_id IS NULL OR grup_id<>?) ORDER BY tanggal,id',
+        [normalized, excludeGroupId],
+      )
+    : db.getAllSync<PaymentRow>(
+        'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? ORDER BY tanggal,id',
+        [normalized],
+      );
 
   const transactions: AllocationTransaction[] = [
     ...pRows.map((row) => ({
@@ -93,7 +100,7 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   if (!input.date) throw new Error('Tanggal pembayaran wajib diisi.');
   if (amount < 0) throw new Error('Jumlah pembayaran tidak valid.');
 
-  const before = recalculatePerson(name);
+  const before = recalculatePerson(name, input.editGroupId);
   const candidates = before.transactions
     .filter((transaction) => !transaction.lunas && (
       transaction.status.startsWith('TU') ||
@@ -141,6 +148,9 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   const groupId = `grp-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
   const sideList: Side[] = ['P', 'D'];
   db.withTransactionSync(() => {
+    if (input.editGroupId) {
+      db.runSync('DELETE FROM pembayaran WHERE grup_id=?', [input.editGroupId]);
+    }
     sideList.forEach((side) => {
       const sideCandidates = candidates.filter((item) => item.side === side);
       const sideSelected = selected.filter((item) => item.side === side);
@@ -159,8 +169,55 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   return recalculatePerson(name);
 }
 
-export function getOpenBillsForPerson(name: string) {
-  return recalculatePerson(name).transactions
+export interface PersonPaymentHistoryItem {
+  id: number;
+  groupId: string;
+  date: string;
+  amount: number;
+  method: 'Cash' | 'Tf';
+  intent: PaymentIntent;
+  discount: boolean;
+  targetIds: string[];
+}
+
+export function getPersonPaymentHistory(name: string): PersonPaymentHistoryItem[] {
+  const normalized = normalizePersonName(name);
+  const rows = db.getAllSync<PaymentRow>(
+    'SELECT * FROM pembayaran WHERE LOWER(TRIM(nama))=? ORDER BY tanggal DESC,id DESC',
+    [normalized],
+  );
+  const groups = new Map<string, PersonPaymentHistoryItem>();
+  rows.forEach((row) => {
+    const groupId = row.grup_id || 'legacy-' + row.id;
+    const existing = groups.get(groupId);
+    const targetIds = parseArray<string>(row.target_ids_json);
+    if (existing) {
+      existing.amount += Number(row.jumlah) || 0;
+      existing.discount = existing.discount || !!row.potongan;
+      existing.targetIds = [...new Set([...existing.targetIds, ...targetIds])];
+    } else {
+      groups.set(groupId, {
+        id: row.id, groupId, date: row.tanggal, amount: Number(row.jumlah) || 0,
+        method: row.metode === 'Tf' ? 'Tf' : 'Cash',
+        intent: row.niat || row.jenis || 'TU', discount: !!row.potongan,
+        targetIds,
+      });
+    }
+  });
+  return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+}
+
+export function deletePersonPayment(name: string, groupId: string): AllocationResult {
+  if (groupId.startsWith('legacy-')) {
+    db.runSync('DELETE FROM pembayaran WHERE id=?', [Number(groupId.slice(7))]);
+  } else {
+    db.runSync('DELETE FROM pembayaran WHERE grup_id=?', [groupId]);
+  }
+  return recalculatePerson(name);
+}
+
+export function getOpenBillsForPerson(name: string, excludeGroupId?: string) {
+  return recalculatePerson(name, excludeGroupId).transactions
     .filter((transaction) => !transaction.lunas &&
       (transaction.total - Number(transaction.bayar || 0) - transaction.potongan > 0 || transaction.status.startsWith('TU')))
     .map((transaction) => ({
