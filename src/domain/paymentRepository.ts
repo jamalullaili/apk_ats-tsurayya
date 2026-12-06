@@ -149,7 +149,11 @@ export function savePersonPayment(input: PersonPaymentInput): AllocationResult {
   const sideList: Side[] = ['P', 'D'];
   db.withTransactionSync(() => {
     if (input.editGroupId) {
-      db.runSync('DELETE FROM pembayaran WHERE grup_id=?', [input.editGroupId]);
+      if (input.editGroupId.startsWith('legacy-')) {
+        db.runSync('DELETE FROM pembayaran WHERE id=?', [Number(input.editGroupId.slice(7))]);
+      } else {
+        db.runSync('DELETE FROM pembayaran WHERE grup_id=?', [input.editGroupId]);
+      }
     }
     sideList.forEach((side) => {
       const sideCandidates = candidates.filter((item) => item.side === side);
