@@ -1,4 +1,5 @@
 import React,{useCallback,useState} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {Alert,ScrollView,Text,View} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -14,6 +15,7 @@ export function SettingsScreen(){
  const [pending,setPending]=useState(()=>getPendingSyncCount());
  const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
  const refresh=useCallback(()=>{setCounts(getBackupCounts());setPending(getPendingSyncCount());},[]);
+ useFocusEffect(useCallback(()=>{refresh();},[refresh]));
  const exportBackup=async()=>{
    if(busy)return;setBusy(true);
    try{
