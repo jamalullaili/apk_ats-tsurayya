@@ -6,13 +6,14 @@ import * as Sharing from 'expo-sharing';
 import {Page,Card,Action} from '../components/UI';
 import {colors} from '../theme';
 import {createBackupJson,getBackupCounts,inspectBackupJson,restoreBackupJson} from '../domain/backupRepository';
-import {todayISO} from '../db/database';
+import {todayISO,getPendingSyncCount} from '../db/database';
 
 export function SettingsScreen(){
  const [busy,setBusy]=useState(false);
  const [counts,setCounts]=useState(()=>getBackupCounts());
+ const [pending,setPending]=useState(()=>getPendingSyncCount());
  const total=Object.values(counts).reduce((sum,n)=>sum+n,0);
- const refresh=useCallback(()=>setCounts(getBackupCounts()),[]);
+ const refresh=useCallback(()=>{setCounts(getBackupCounts());setPending(getPendingSyncCount());},[]);
  const exportBackup=async()=>{
    if(busy)return;setBusy(true);
    try{
@@ -66,6 +67,10 @@ export function SettingsScreen(){
    <Card>
     <Text style={{fontWeight:'800',fontSize:16,color:colors.text}}>Database perangkat</Text>
     <Text style={{color:colors.green,fontWeight:'700'}}>SQLite aktif · Offline-first</Text>
+    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:4}}>
+     <Text style={{fontSize:12,color:colors.muted}}>Perubahan menunggu sinkronisasi</Text>
+     <Text style={{fontSize:14,fontWeight:'900',color:pending?colors.orange:colors.green}}>{pending.toLocaleString('id-ID')}</Text>
+    </View>
     <Text style={{fontSize:12,color:colors.muted}}>Data transaksi tersimpan di perangkat dan tetap dapat digunakan tanpa internet.</Text>
     <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:5}}>
      <Text style={{fontSize:12,color:colors.muted}}>Total baris data</Text>
@@ -84,8 +89,8 @@ export function SettingsScreen(){
    </Card>
    <Card>
     <Text style={{fontWeight:'800',fontSize:16,color:colors.text}}>Supabase</Text>
-    <Text style={{fontSize:12,color:colors.orange,fontWeight:'700'}}>Belum tersambung</Text>
-    <Text style={{fontSize:12,color:colors.muted,lineHeight:18}}>Sinkronisasi cloud belum diaktifkan. Data lokal tetap menjadi sumber utama sampai proses sinkronisasi dan penanganan konflik selesai diuji.</Text>
+    <Text style={{fontSize:12,color:colors.orange,fontWeight:'700'}}>Antrean perubahan lokal aktif · Cloud belum tersambung</Text>
+    <Text style={{fontSize:12,color:colors.muted,lineHeight:18}}>Setiap tambah, ubah, dan hapus pada tabel operasional dicatat otomatis ke antrean lokal. Pengiriman ke Supabase belum diaktifkan; data SQLite tetap menjadi sumber utama sampai autentikasi, RLS, dan penanganan konflik selesai diuji.</Text>
    </Card>
    <Card>
     <Text style={{fontWeight:'800',color:colors.text}}>Informasi aplikasi</Text>
