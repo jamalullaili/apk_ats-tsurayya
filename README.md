@@ -10,7 +10,7 @@ Aplikasi Android native (bukan WebView) menggunakan Expo, React Native, TypeScri
 - Laba: rekap bulanan dan rincian harian.
 - Uang Makan: pencatatan dasar.
 - Cetak Bon: pratinjau native, Bon Pembelian Langsung, dan ekspor/bagikan PDF.
-- Pengaturan: integrasi Supabase belum diaktifkan.
+- Pengaturan: ringkasan isi SQLite, backup seluruh tabel ke JSON, pemulihan dari file backup dengan validasi, dan snapshot pengaman otomatis sebelum pemulihan.
 
 ## Mesin alokasi pembayaran
 Mesin `src/domain/allocation.ts` merupakan port dari `alokasiInti()` pada `index.html`.
@@ -63,7 +63,7 @@ Profil preview pada `eas.json` ditujukan untuk menghasilkan APK distribusi inter
 ## Status dan batasan
 Aplikasi belum siap untuk transaksi produksi. Fitur yang masih perlu dikerjakan dan diuji:
 - Penyamaan tampilan dan hasil cetak dengan bon pada web sumber.
-- Backup/restore dan migrasi data historis.
+- Migrasi data historis dari web sumber.
 - Sinkronisasi Supabase, antrean offline, serta penanganan konflik.
 - Autentikasi dan kebijakan keamanan RLS.
 - Pengujian integrasi database pada perangkat Android.
