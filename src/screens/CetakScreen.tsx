@@ -108,11 +108,11 @@ export function CetakScreen(){
  <ScrollView contentContainerStyle={{gap:12,paddingBottom:32}}>
   <Card>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak Bon</Text><TouchableOpacity onPress={()=>{if(directOpen||directMode){setDirectOpen(false);setDirectMode(false);}else{setDirectOpen(true);setName('');}}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
-   {!directOpen?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
+   {!directOpen&&!directMode?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
     {showSuggestions&&name.trim().length>0&&suggestions.length>0&&<View style={s.suggestions}>{suggestions.map(p=><TouchableOpacity key={p.nama} onPress={()=>{setName(p.nama);setShowSuggestions(false);}} style={s.suggestion}><Text style={{color:colors.text,fontWeight:'600'}}>{p.nama}</Text></TouchableOpacity>)}</View>}
     <Text style={s.hint}>Tagihan belum lunas muncul otomatis. Untuk pembelian langsung, gunakan tombol Buat Bon.</Text>
     {data&&data.allocation.transactions.length>0&&data.rows.length===0&&<Text style={s.success}>Semua transaksi sudah lunas.</Text>}
-   </>:<View style={s.directPanel}>
+   </>:directOpen?<View style={s.directPanel}>
     <Text style={s.subheading}>Buat Bon Pembelian Langsung</Text><Field label="Nama Pembeli" value={directName} onChangeText={setDirectName} placeholder="Nama pembeli"/>
     <Field label="Tanggal" value={directDate} onChangeText={setDirectDate} placeholder="YYYY-MM-DD"/>
     {directRows.map((r,i)=><View key={i} style={s.directRow}>
