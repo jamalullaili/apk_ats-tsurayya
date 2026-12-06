@@ -20,7 +20,7 @@ type DiluarRow = {
 type PaymentRow = {
   id: number; tanggal: string; nama: string; jumlah: number; metode: string;
   kind: Side; niat: PaymentIntent; jenis: PaymentIntent; potongan: number;
-  target_ids_json: string; selected_scope: number;
+  target_ids_json: string; selected_scope: number; grup_id?: string | null;
 };
 
 const parseArray = <T,>(value: string | null | undefined): T[] => {
