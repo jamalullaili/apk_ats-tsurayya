@@ -2,6 +2,7 @@ import React,{useCallback,useMemo,useState} from 'react';
 import {ScrollView,Text,View,TouchableOpacity} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {db,todayISO,money} from '../db/database';
+import {recalculatePerson} from '../domain/paymentRepository';
 import {Page,Card,Stat} from '../components/UI';
 import {colors} from '../theme';
 
@@ -24,9 +25,15 @@ export function DashboardScreen({navigation}:any){
  const [daysWithData,setDaysWithData]=useState<string[]>([]);
  const load=()=>{
   const d=todayISO();
-  const p=db.getFirstSync<any>(`SELECT COUNT(*) n,COALESCE(SUM(total),0) total,COALESCE(SUM(CASE WHEN total>bayar THEN total-bayar ELSE 0 END),0) unpaid,COALESCE(SUM(bayar),0) paid FROM transaksi WHERE tanggal=? AND COALESCE(jenis,'') NOT LIKE 'Lapak%'`,[d]);
-  const outside=db.getFirstSync<any>(`SELECT COUNT(*) n,COALESCE(SUM(total),0) total FROM diluar WHERE tanggal=?`,[d]);
-  setSummary({trx:Number(p?.n||0)+Number(outside?.n||0),total:Number(p?.total||0)+Number(outside?.total||0),unpaid:Number(p?.unpaid||0),paid:Number(p?.paid||0)});
+  const p=db.getAllSync<{id:number;pengecer:string|null;total:number}>(`SELECT id,pengecer,total FROM transaksi WHERE tanggal=? AND COALESCE(jenis,'') NOT LIKE 'Lapak%'`,[d]);
+  const outside=db.getAllSync<{id:number;nama:string;total:number}>(`SELECT id,nama,total FROM diluar WHERE tanggal=?`,[d]);
+  const names=[...new Set([...p.map(x=>(x.pengecer||'').trim()),...outside.map(x=>(x.nama||'').trim())].filter(Boolean))];
+  const allocated=new Map<string,{alloc:number;potongan:number}>();
+  names.forEach(name=>recalculatePerson(name).transactions.forEach(t=>allocated.set(String(t.id),{alloc:Number(t.alloc)||0,potongan:Number(t.potongan)||0})));
+  const dayRows=[...p.map(x=>({id:x.id,total:Number(x.total)||0})),...outside.map(x=>({id:x.id,total:Number(x.total)||0}))];
+  const paid=dayRows.reduce((sum,x)=>sum+Math.min(x.total,allocated.get(String(x.id))?.alloc||0),0);
+  const unpaid=dayRows.reduce((sum,x)=>sum+Math.max(0,x.total-(allocated.get(String(x.id))?.alloc||0)-(allocated.get(String(x.id))?.potongan||0)),0);
+  setSummary({trx:dayRows.length,total:dayRows.reduce((sum,x)=>sum+x.total,0),unpaid,paid});
   const rows=db.getAllSync<{tanggal:string}>(`SELECT tanggal FROM transaksi UNION SELECT tanggal FROM diluar`);
   setDaysWithData(rows.map(x=>x.tanggal));
  };
