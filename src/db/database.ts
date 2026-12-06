@@ -18,6 +18,10 @@ const SYNCABLE_COLUMNS: Record<string, string[]> = {
   pembayaran_pengirim: ['id','tanggal','supplier','jumlah','metode','ket','niat','target_ids_json','potongan'],
   uang_makan: ['id','tanggal','nama','jumlah'],
   app_meta: ['key','value'],
+  anak_buah: ['id','nama'],
+  makan_days: ['tanggal'],
+  absen_makan: ['id','hari','anak_id'],
+  bayar_makan: ['id','anak_id','tanggal','jumlah'],
 };
 
 /** Captures every local CRUD mutation, including writes made by older screens. */
@@ -123,6 +127,10 @@ export async function initDatabase() {
   );
 
   CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);
+  CREATE TABLE IF NOT EXISTS anak_buah (id TEXT PRIMARY KEY, nama TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS makan_days (tanggal TEXT PRIMARY KEY);
+  CREATE TABLE IF NOT EXISTS absen_makan (id TEXT PRIMARY KEY, hari TEXT NOT NULL, anak_id TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS bayar_makan (id TEXT PRIMARY KEY, anak_id TEXT NOT NULL, tanggal TEXT NOT NULL, jumlah REAL NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_transaksi_tanggal ON transaksi(tanggal);
   CREATE INDEX IF NOT EXISTS idx_transaksi_pengecer ON transaksi(pengecer);
   CREATE INDEX IF NOT EXISTS idx_diluar_tanggal ON diluar(tanggal);
