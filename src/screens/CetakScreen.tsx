@@ -9,7 +9,7 @@ import {Page,Card,Field,Action} from '../components/UI';
 import {colors} from '../theme';
 
 type DirectRow={description:string;qty:string;price:string};
-type BillRow={date:string;description:string;qty:string;price:number;total:number};
+type BillRow={key:string;date:string;description:string;qty:string;price:number;total:number;discount?:number};
 type FooterRow={label:string;value:string;red?:boolean;small?:boolean;bold?:boolean};
 type PersonOption={nama:string};
 type PRow={id:number;tanggal:string;barang:string;qty:number;harga:number;total:number};
@@ -24,7 +24,7 @@ const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 export function CetakScreen(){
  const [refresh,setRefresh]=useState(0),[name,setName]=useState(''),[showSuggestions,setShowSuggestions]=useState(false);
  const [directOpen,setDirectOpen]=useState(false),[directMode,setDirectMode]=useState(false),[directName,setDirectName]=useState(''),[directDate,setDirectDate]=useState(todayISO());
- const [directRows,setDirectRows]=useState<DirectRow[]>([{description:'',qty:'',price:''}]),[busy,setBusy]=useState(false);
+ const [directRows,setDirectRows]=useState<DirectRow[]>([{description:'',qty:'',price:''}]),[busy,setBusy]=useState(false),[excluded,setExcluded]=useState<string[]>([]);
  useFocusEffect(useCallback(()=>{setRefresh(v=>v+1);},[]));
  const people=db.getAllSync<PersonOption>(`SELECT DISTINCT nama FROM (
    SELECT TRIM(pengecer) nama FROM transaksi WHERE pengecer IS NOT NULL AND TRIM(pengecer)<>''
@@ -59,11 +59,11 @@ export function CetakScreen(){
    const rows:BillRow[]=active.flatMap(t=>{
      if(t.side==='P'){
        const r=pById.get(String(t.id).slice(1));
-       return [{date:t.hari,description:r?.barang||t.barang||'-',qty:r?.qty?numberText(r.qty):'',price:Number(r?.harga)||0,total:Number(t.total)||0}];
+       return [{key:'P:'+String(t.id),date:t.hari,description:r?.barang||t.barang||'-',qty:r?.qty?numberText(r.qty):'',price:Number(r?.harga)||0,total:Number(t.total)||0,discount:Number(t.potongan)||0}];
      }
      const r=dById.get(String(t.id).slice(1));
-     if(!r||r.mode==='nominal')return [{date:t.hari,description:'',qty:'',price:0,total:Number(t.total)||0}];
-     return parseItems(r.items_json).map(item=>({date:t.hari,description:item.nama||'',qty:item.berat?numberText(Number(item.berat)):'',price:Number(item.harga)||0,total:(Number(item.berat)||0)*(Number(item.harga)||0)}));
+     if(!r||r.mode==='nominal')return [{key:'D:'+String(t.id),date:t.hari,description:'',qty:'',price:0,total:Number(t.total)||0,discount:Number(t.potongan)||0}];
+     return parseItems(r.items_json).map((item,index)=>({key:'D:'+String(t.id)+':'+index,date:t.hari,description:item.nama||'',qty:item.berat?numberText(Number(item.berat)):'',price:Number(item.harga)||0,total:(Number(item.berat)||0)*(Number(item.harga)||0),discount:index===0?Number(t.potongan)||0:0}));
    });
    const openPIds=new Set(openItems.filter(t=>t.side==='P').map(t=>String(t.id)));
    const payOpen=allocation.payments.filter(p=>includedPayments.has(String(p.id))&&(p.kind==='D'||(p.ids||[]).some(id=>openPIds.has(String(id)))));
@@ -75,23 +75,19 @@ export function CetakScreen(){
      current.amount+=Number(p.jumlah)||0;paymentGroups.set(key,current);
    });
    const payments=[...paymentGroups.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.method.localeCompare(b.method));
-   const total=rows.reduce((sum,r)=>sum+r.total,0),paid=payments.reduce((sum,p)=>sum+p.amount,0);
-   const discount=active.reduce((sum,t)=>sum+Number(t.potongan||0),0);
-   const remaining=Math.max(0,total-paid-discount);
-   const footer:FooterRow[]=[];
-   if(rows.length>1)footer.push({label:'JUMLAH',value:rp(total),bold:true});
-   payments.forEach(p=>footer.push({label:p.method+'-'+dateText(p.date),value:'- '+rp(p.amount),red:true,small:true}));
-   if(payments.length)footer.push({label:'SISA',value:rp(remaining),bold:true});
-   for(let i=rows.length+footer.length;i<13;i++)footer.push({label:'',value:''});
-   return {allocation,rows,payments,total,paid,discount,remaining,footer};
+   return {allocation,rows,payments};
  },[name,refresh]);
  const directValid=directRows.map(r=>({...r,q:Number(String(r.qty).replace(',','.'))||0,p:Number(r.price.replace(/[^0-9]/g,''))||0})).filter(r=>r.description.trim()&&(r.q>0||r.p>0));
  const directTotal=directValid.reduce((sum,r)=>sum+r.q*r.p,0);
  const isDirect=directMode,receiptName=isDirect?directName.trim():name.trim();
- const rows:BillRow[]=isDirect?directValid.map(r=>({date:directDate,description:r.description.trim(),qty:r.q?numberText(r.q):'',price:r.p,total:r.q*r.p})):data?.rows||[];
- const total=isDirect?directTotal:data?.total||0;
- const directFooter:FooterRow[]=directValid.length>1?[{label:'JUMLAH',value:rp(directTotal),bold:true}]:[];
- const footer:FooterRow[]=isDirect?[...directFooter,...Array.from({length:Math.max(0,13-rows.length-directFooter.length)},()=>({label:'',value:''}))]:data?.footer||[];
+ const allRows:BillRow[]=isDirect?directValid.map((r,i)=>({key:'DIRECT:'+i,date:directDate,description:r.description.trim(),qty:r.q?numberText(r.q):'',price:r.p,total:r.q*r.p})):data?.rows||[];
+ const rows=allRows.filter(r=>!excluded.includes(r.key));
+ const total=rows.reduce((sum,r)=>sum+r.total,0);
+ const payments=isDirect?[]:data?.payments||[];
+ const paid=payments.reduce((sum,p)=>sum+p.amount,0);
+ const discount=rows.reduce((sum,r)=>sum+(Number(r.discount)||0),0);
+ const remaining=Math.max(0,total-paid-discount);
+ const footer:FooterRow[]=(()=>{const out:FooterRow[]=[];if(rows.length>1)out.push({label:'JUMLAH',value:rp(total),bold:true});payments.forEach(p=>out.push({label:p.method+'-'+dateText(p.date),value:'- '+rp(p.amount),red:true,small:true}));if(payments.length)out.push({label:'SISA',value:rp(remaining),bold:true});for(let i=rows.length+out.length;i<13;i++)out.push({label:'',value:''});return out;})();
  const fmtDateRow=(index:number)=>index>0&&rows[index-1].date===rows[index].date?'':dateText(rows[index].date);
  const html=()=>{
    const body=rows.map((r,i)=>`<tr><td>${esc(fmtDateRow(i))}</td><td class="desc">${esc(r.description)}</td><td>${esc(r.qty)}</td><td class="right">${r.price?numberText(r.price):''}</td><td class="right">${r.total?numberText(r.total):''}</td></tr>`).join('');
@@ -127,10 +123,11 @@ export function CetakScreen(){
  <ScrollView contentContainerStyle={{gap:12,paddingBottom:32}}>
   <Card>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={s.heading}>Cetak Bon</Text><TouchableOpacity onPress={()=>{if(directOpen||directMode){setDirectOpen(false);setDirectMode(false);}else{setDirectOpen(true);setName('');}}}><Text style={s.link}>{directOpen?'Tutup':'＋ Buat Bon'}</Text></TouchableOpacity></View>
-   {!directOpen&&!directMode?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
-    {showSuggestions&&name.trim().length>0&&suggestions.length>0&&<View style={s.suggestions}>{suggestions.map(p=><TouchableOpacity key={p.nama} onPress={()=>{setName(p.nama);setShowSuggestions(false);}} style={s.suggestion}><Text style={{color:colors.text,fontWeight:'600'}}>{p.nama}</Text></TouchableOpacity>)}</View>}
+   {!directOpen&&!directMode?<><Field label="Kepada Yth" value={name} onChangeText={v=>{setName(v);setExcluded([]);setShowSuggestions(true);}} onFocus={()=>setShowSuggestions(true)} placeholder="Ketik nama pembeli"/>
+    {showSuggestions&&name.trim().length>0&&suggestions.length>0&&<View style={s.suggestions}>{suggestions.map(p=><TouchableOpacity key={p.nama} onPress={()=>{setName(p.nama);setExcluded([]);setShowSuggestions(false);}} style={s.suggestion}><Text style={{color:colors.text,fontWeight:'600'}}>{p.nama}</Text></TouchableOpacity>)}</View>}
     <Text style={s.hint}>Tagihan belum lunas muncul otomatis. Untuk pembelian langsung, gunakan tombol Buat Bon.</Text>
     {data&&data.allocation.transactions.length>0&&data.rows.length===0&&<Text style={s.success}>Semua transaksi sudah lunas.</Text>}
+    {!!data?.rows.length&&<View style={s.transactionList}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={s.hint}>Transaksi yang dicetak</Text><TouchableOpacity onPress={()=>setExcluded([])}><Text style={s.link}>Reset</Text></TouchableOpacity></View>{data.rows.map(r=><TouchableOpacity key={r.key} onPress={()=>setExcluded(old=>old.includes(r.key)?old.filter(k=>k!==r.key):[...old,r.key])} style={[s.transactionChip,excluded.includes(r.key)&&s.transactionExcluded]}><Text numberOfLines={1} style={[s.transactionText,excluded.includes(r.key)&&{textDecorationLine:'line-through',color:'#94A3B8'}]}>{dateText(r.date)} · {r.description||'Pembelian'} · {rp(r.total)}</Text><Text style={{fontWeight:'900',color:excluded.includes(r.key)?colors.green:colors.red}}>{excluded.includes(r.key)?'+':'×'}</Text></TouchableOpacity>)}</View>}
    </>:directOpen?<View style={s.directPanel}>
     <Text style={s.subheading}>Buat Bon Pembelian Langsung</Text><Field label="Nama Pembeli" value={directName} onChangeText={setDirectName} placeholder="Nama pembeli"/>
     <Field label="Tanggal" value={directDate} onChangeText={setDirectDate} placeholder="YYYY-MM-DD"/>
@@ -159,7 +156,7 @@ export function CetakScreen(){
 }
 const s=StyleSheet.create({
  heading:{fontSize:16,fontWeight:'800',color:colors.text},link:{fontSize:13,fontWeight:'800',color:colors.green},hint:{fontSize:11,color:colors.muted,lineHeight:16},
- success:{fontSize:12,fontWeight:'800',color:colors.green,backgroundColor:'#ECFDF5',padding:10,borderRadius:8},suggestions:{borderWidth:1,borderColor:colors.line,borderRadius:9,overflow:'hidden'},
+ success:{fontSize:12,fontWeight:'800',color:colors.green,backgroundColor:'#ECFDF5',padding:10,borderRadius:8},transactionList:{gap:6,marginTop:10},transactionChip:{flexDirection:'row',alignItems:'center',gap:8,padding:8,borderRadius:9,borderWidth:1,borderColor:colors.line,backgroundColor:'rgba(255,255,255,0.65)'},transactionExcluded:{borderStyle:'dashed',backgroundColor:'rgba(255,255,255,0.3)'},transactionText:{flex:1,fontSize:10,color:colors.ink,fontWeight:'700'},suggestions:{borderWidth:1,borderColor:colors.line,borderRadius:9,overflow:'hidden'},
  suggestion:{padding:10,borderBottomWidth:1,borderBottomColor:colors.line},subheading:{fontWeight:'800',color:'#065F46'},directPanel:{padding:10,borderRadius:12,borderWidth:1,borderColor:'#A7F3D0',backgroundColor:'#ECFDF5',gap:10},
  directRow:{flexDirection:'row',alignItems:'flex-end',gap:6},remove:{fontSize:24,color:colors.red,fontWeight:'800',paddingHorizontal:4,paddingBottom:8},
  paper:{backgroundColor:'#FFFFFF',padding:12,gap:0},header:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},logo:{width:68,height:68,borderWidth:2,borderColor:'#0B2F5B',borderRadius:40,alignItems:'center',justifyContent:'center'},logoText:{fontSize:23,fontWeight:'900',fontFamily:'Georgia',color:'#0B2F5B'},
