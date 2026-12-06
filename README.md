@@ -2,42 +2,54 @@
 
 Aplikasi Android native (bukan WebView) menggunakan Expo, React Native, TypeScript, dan SQLite.
 
-## Modul yang sudah memiliki fungsi dasar
-- Dashboard ringkasan harian
-- Penjualan Pengecer dan Diluar: input transaksi, rincian barang/nominal, subtotal
-- Bon: daftar tagihan gabungan Pengecer + Diluar, pembayaran TU/Lunas, pemilihan tagihan, Cash/Transfer, potongan, riwayat edit/hapus, dan hitung ulang alokasi
-- Nota Pengirim: tambah/edit/hapus pengirim dan barang, hitung modal barang per tanggal, setoran TU/Lunas, potongan, riwayat pembayaran edit/hapus
-- Laba: rekap bulanan dan rincian harian berdasarkan penjualan, modal barang, ongkos pengirim, pembayaran, sisa tagihan, dan uang makan
-- Uang Makan: pencatatan uang makan
-- Cetak Bon: halaman awal; ekspor PDF/gambar belum diaktifkan
-- Pengaturan: konfigurasi Supabase belum diaktifkan
+## Modul
+- Dashboard ringkasan harian.
+- Penjualan Pengecer dan Diluar.
+- Bon: tagihan gabungan Pengecer + Diluar, pembayaran TU/Lunas, pemilihan tagihan, Cash/Transfer, potongan, riwayat edit/hapus, dan hitung ulang alokasi.
+- Nota Pengirim: pengirim, barang masuk, modal per tanggal, setoran TU/Lunas, potongan, dan riwayat pembayaran.
+- Laba: rekap bulanan dan rincian harian.
+- Uang Makan: pencatatan dasar.
+- Cetak Bon: pratinjau native, Bon Pembelian Langsung, dan ekspor/bagikan PDF.
+- Pengaturan: integrasi Supabase belum diaktifkan.
 
 ## Mesin alokasi pembayaran
 Mesin `src/domain/allocation.ts` merupakan port dari `alokasiInti()` pada `index.html`.
-
-- Pengecer dan Diluar dengan nama yang sama dihitung pada satu garis waktu.
-- Pembayaran TU dialokasikan sebagai saldo ke tagihan tertua.
-- Pembayaran Lunas menutup transaksi yang dipilih dengan saldo TU lebih dahulu.
+- Pengecer dan Diluar dengan nama sama dihitung dalam satu garis waktu.
+- Saldo TU dialokasikan ke tagihan tertua.
+- Pelunasan menggunakan saldo TU lebih dahulu.
 - Potongan hanya berlaku untuk selisih positif di bawah Rp50.000 jika disetujui.
-- Riwayat pembayaran dapat diedit atau dihapus; setelah perubahan, alokasi dihitung ulang.
+- Edit/hapus pembayaran memicu hitung ulang alokasi.
 
 ## Database lokal
-SQLite dibuat otomatis pada perangkat. Data tersimpan lokal/offline. Tabel utama meliputi pengirim, barang, transaksi, diluar, pembayaran, pembayaran_pengirim, uang_makan, dan app_meta.
+SQLite menyimpan data secara lokal agar aplikasi dapat digunakan offline. Tabel utama: pengirim, barang, transaksi, diluar, pembayaran, pembayaran_pengirim, uang_makan, dan app_meta.
 
-## Menjalankan dan melihat aplikasi di Expo Go
-Memerlukan Node.js 20 atau lebih baru dan komputer/terminal yang dapat menjalankan proyek.
+## Melihat aplikasi melalui Expo Go
+
+### Cara paling mudah: GitHub Codespaces
+1. Buka repository ini di GitHub: https://github.com/jamalullaili/apk_ats-tsurayya
+2. Tekan tombol **Code** → tab **Codespaces** → **Create codespace on main**.
+3. Tunggu sampai VS Code di browser terbuka dan instalasi selesai.
+4. Buka Terminal, jalankan:
+   ```bash
+   npm run start:tunnel
+   ```
+5. Tunggu sampai Expo menampilkan alamat `exp://...` dan QR.
+6. Buka Expo Go di HP. Jika QR tampil di perangkat lain, scan QR. Jika Codespaces dibuka di HP yang sama, salin alamat `exp://...` dari terminal dan buka melalui Expo Go.
+
+Jika Codespaces belum tersedia pada akun, gunakan komputer yang memiliki Node.js 20+:
 ```bash
 npm install
-npx expo start --tunnel
-```
-Setelah Metro/Expo menampilkan QR dan alamat `exp://...`, buka Expo Go di Android lalu scan QR tersebut. URL Expo Go baru tersedia saat server Expo benar-benar berjalan; alamat itu bukan URL permanen dan tidak dapat dibuat hanya dari tautan repositori.
+npm run start:tunnel
+``
+
+**Catatan:** Expo Go membutuhkan server Metro yang sedang aktif. Tautan repository saja bukan tautan aplikasi yang bisa dibuka di Expo Go. Server perlu tetap berjalan selama aplikasi digunakan.
 
 ## Pemeriksaan kode
 ```bash
 npx tsc --noEmit
 npm run test:allocation
 ``
-GitHub Actions menjalankan pemeriksaan TypeScript dan tes regresi alokasi pada setiap push ke `main`.
+GitHub Actions menjalankan pemeriksaan TypeScript dan tes regresi alokasi setiap ada push ke `main`.
 
 ## Build APK
 ```bash
@@ -46,9 +58,15 @@ eas login
 eas build:configure
 eas build -p android --profile preview
 ``
-Profil preview pada `eas.json` menghasilkan APK untuk distribusi internal.
+Profil preview pada `eas.json` ditujukan untuk menghasilkan APK distribusi internal.
 
 ## Status dan batasan
-Aplikasi ini **belum siap untuk transaksi produksi**. Beberapa modul inti sudah dibuat, tetapi masih perlu diuji pada perangkat nyata dan dibandingkan menyeluruh dengan web sumber. Fitur yang belum selesai antara lain cetak bon yang identik dengan web, backup/restore, migrasi data historis, sinkronisasi Supabase/offline queue, autentikasi, dan pengujian integrasi database. Perhitungan Laba saat ini mengikuti struktur data native yang tersedia; fitur uang makan yang kompleks dari sumber web belum seluruhnya dipindahkan.
+Aplikasi belum siap untuk transaksi produksi. Fitur yang masih perlu dikerjakan dan diuji:
+- Penyamaan tampilan dan hasil cetak dengan bon pada web sumber.
+- Backup/restore dan migrasi data historis.
+- Sinkronisasi Supabase, antrean offline, serta penanganan konflik.
+- Autentikasi dan kebijakan keamanan RLS.
+- Pengujian integrasi database pada perangkat Android.
+- Pemindahan penuh logika uang makan dan validasi seluruh perhitungan Laba.
 
 Jangan masukkan Supabase service-role key ke repository. Gunakan anon key dengan kebijakan RLS yang benar saat integrasi cloud dikerjakan.
