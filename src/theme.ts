@@ -1,1 +1,18 @@
-export const colors = { bg:'#F5F5F4', card:'#FFFFFF', text:'#1C1917', muted:'#78716C', line:'#E7E5E4', ink:'#1C1917', green:'#166534', greenBg:'#F0FDF4', orange:'#9A3412', orangeBg:'#FFF7ED', red:'#B91C1C', redBg:'#FEF2F2', blue:'#0B2F5B' };
+export const colors = {
+  bg: '#E8EDF7',
+  card: 'rgba(255,255,255,0.62)',
+  cardStrong: 'rgba(255,255,255,0.82)',
+  text: '#0B2F5B',
+  muted: '#5A6B85',
+  line: 'rgba(255,255,255,0.78)',
+  ink: '#0B2F5B',
+  green: '#166534',
+  greenBg: 'rgba(220,252,231,0.72)',
+  orange: '#9A3412',
+  orangeBg: 'rgba(255,237,213,0.76)',
+  red: '#B91C1C',
+  redBg: 'rgba(255,228,230,0.78)',
+  blue: '#0B2F5B',
+  glassBorder: 'rgba(255,255,255,0.82)',
+  shadow: 'rgba(31,41,55,0.12)',
+};
