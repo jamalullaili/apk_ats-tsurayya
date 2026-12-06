@@ -123,7 +123,7 @@ export function CetakScreen(){
     </View>)}
     <View style={{flexDirection:'row',gap:8}}><Action title="+ Tambah Barang" secondary onPress={()=>setDirectRows(old=>[...old,{description:'',qty:'',price:''}])}/><Action title="Buat Bon" onPress={()=>{if(!directName.trim()||!directValid.length){Alert.alert('Data belum lengkap','Isi nama pembeli dan minimal satu barang.');return;}setDirectMode(true);setDirectOpen(false);}}/></View>
     <Text style={s.hint}>Bukti ini hanya untuk dicetak/dikirim. Tidak membuat tagihan atau mengubah status pembayaran.</Text>
-   </View>}
+   </View>:null}
   </Card>
   {((name.trim()&&!directOpen&&!directMode)||directMode)&&<Card style={{padding:0,overflow:'hidden'}}>
    <View style={s.paper}>
