@@ -71,7 +71,7 @@ export function BonScreen(){
     setSelectedIds(history.targetIds.length?history.targetIds:(history.intent==='Lunas'?bills.map((bill)=>bill.id):[]));
   };
   const removeHistory=(person:PersonSummary,history:PersonPaymentHistoryItem)=>{
-    Alert.alert('Hapus pembayaran?',\`Riwayat pembayaran \${money(history.amount)} akan dihapus dan alokasi dihitung ulang.\`,[
+    Alert.alert('Hapus pembayaran?',`Riwayat pembayaran ${money(history.amount)} akan dihapus dan alokasi dihitung ulang.`,[
       {text:'Batal',style:'cancel'},
       {text:'Hapus',style:'destructive',onPress:()=>{deletePersonPayment(person.name,history.groupId);setSelectedPerson('');setEditingGroupId(null);setRefresh((value)=>value+1);}},
     ]);
