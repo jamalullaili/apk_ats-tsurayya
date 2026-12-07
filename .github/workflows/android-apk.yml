@@ -46,6 +46,10 @@ jobs:
         env:
           CI: '1'
         run: npx expo prebuild --platform android --clean
+      - name: Inspect Expo autolinking metadata
+        run: |
+          npx expo-modules-autolinking resolve --platform android > /tmp/expo-autolinking.json
+          node -e "const x=require('/tmp/expo-autolinking.json'); console.log(JSON.stringify((x.modules||[]).map((m,i)=>({index:i,name:m.name,projects:m.projects})),null,2))"
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
